@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-multiuser-collab",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Shared-instance collaboration: per-user identity, session creator and participant avatars, and per-message authorship.",
