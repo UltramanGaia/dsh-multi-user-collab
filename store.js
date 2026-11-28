@@ -216,11 +216,23 @@ export function openStore(file) {
     }
   }
 
-  /** @returns whether the database has never been initialized. */
-  const isFresh = () => {
-    const meta = statements.readMeta.get('initialized')
-    if (meta !== undefined) return false
-    return statements.countUsers.get().total === 0
+  /**
+   * Remove every account, token, and attribution row.
+   *
+   * Used once when an older database still holds credential-less browser
+   * identities: this build has no legacy compatibility and starts clean.
+   */
+  const wipe = () => {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const table of ['messages', 'participants', 'sessions', 'tokens', 'users']) {
+        db.exec(`DELETE FROM ${table}`)
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   const close = () => {
@@ -229,5 +241,5 @@ export function openStore(file) {
     } catch {}
   }
 
-  return { load, save, isFresh, close }
+  return { load, save, wipe, close }
 }

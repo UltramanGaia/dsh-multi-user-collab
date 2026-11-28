@@ -108,8 +108,6 @@ window.__ModuleLoader__.load({
       'editor.save': '保存',
       'editor.saving': '保存中…',
       'editor.cancel': '取消',
-      'editor.leave': '退出协作身份',
-      'editor.leaveConfirm': '确认退出？',
       'editor.required': '昵称不能为空。',
       'editor.error': '保存失败，请重试。',
       'bar.as': '以 {name} 发言',
@@ -130,11 +128,7 @@ window.__ModuleLoader__.load({
       'auth.busy': '请稍候…',
       'account.title': '账号与身份',
       'account.username': '用户名：{username}',
-      'account.noUsername': '此身份还没有账号密码',
-      'account.hasPassword': '密码已设置',
-      'account.set': '设置账号密码',
       'account.change': '修改密码',
-      'account.setHint': '设置后可以在其他浏览器登录这个身份。',
       'account.changeHint': '修改密码会让其他设备上的登录失效。',
       'account.currentPassword': '当前密码',
       'account.newPassword': '新密码',
@@ -142,15 +136,12 @@ window.__ModuleLoader__.load({
       'account.saved': '已保存。',
       'account.logout': '退出登录',
       'account.logoutConfirm': '确认退出？',
-      'account.logoutHint': '未设置账号密码的身份，退出后将无法找回。',
       'error.usernameTaken': '这个用户名已被使用。',
       'error.invalidUsername': '用户名需要 2–32 个字符，且不能包含空白。',
       'error.weakPassword': '密码至少需要 8 位。',
       'error.badCredentials': '用户名或密码不正确。',
       'error.rateLimited': '尝试次数过多，请稍后再试。',
       'error.invalidName': '昵称不能为空。',
-      'error.alreadyCredentialed': '这个身份已经设置过账号密码。',
-      'error.noCredentials': '这个身份还没有设置密码。',
       'bar.online': '在线 {count}',
       'bar.collaborators': '本会话 {count} 人',
       'bar.typing': '{names} 正在输入…',
@@ -186,8 +177,6 @@ window.__ModuleLoader__.load({
       'editor.save': 'Save',
       'editor.saving': 'Saving…',
       'editor.cancel': 'Cancel',
-      'editor.leave': 'Leave the workspace',
-      'editor.leaveConfirm': 'Confirm leave?',
       'editor.required': 'A display name is required.',
       'editor.error': 'Could not save. Try again.',
       'bar.as': 'Chatting as {name}',
@@ -208,11 +197,7 @@ window.__ModuleLoader__.load({
       'auth.busy': 'Working…',
       'account.title': 'Account and identity',
       'account.username': 'Username: {username}',
-      'account.noUsername': 'This identity has no account credentials yet',
-      'account.hasPassword': 'Password set',
-      'account.set': 'Set username and password',
       'account.change': 'Change password',
-      'account.setHint': 'After setting them you can sign in to this identity from another browser.',
       'account.changeHint': 'Changing the password signs out your other devices.',
       'account.currentPassword': 'Current password',
       'account.newPassword': 'New password',
@@ -220,15 +205,12 @@ window.__ModuleLoader__.load({
       'account.saved': 'Saved.',
       'account.logout': 'Sign out',
       'account.logoutConfirm': 'Confirm sign out?',
-      'account.logoutHint': 'An identity without a password cannot be recovered after signing out.',
       'error.usernameTaken': 'That username is already taken.',
       'error.invalidUsername': 'Usernames need 2–32 characters and no whitespace.',
       'error.weakPassword': 'Passwords need at least 8 characters.',
       'error.badCredentials': 'Wrong username or password.',
       'error.rateLimited': 'Too many attempts. Try again later.',
       'error.invalidName': 'A display name is required.',
-      'error.alreadyCredentialed': 'This identity already has account credentials.',
-      'error.noCredentials': 'This identity has no password yet.',
       'bar.online': '{count} online',
       'bar.collaborators': '{count} in this session',
       'bar.typing': '{names} typing…',
@@ -671,8 +653,6 @@ window.__ModuleLoader__.load({
       'bad-credentials': 'error.badCredentials',
       'too-many-attempts': 'error.rateLimited',
       'invalid-name': 'error.invalidName',
-      'already-credentialed': 'error.alreadyCredentialed',
-      'no-credentials': 'error.noCredentials',
     }
 
     function IdentityDialog({ t }) {
@@ -692,8 +672,6 @@ window.__ModuleLoader__.load({
       const [initialized, setInitialized] = React.useState(false)
       const [confirmLeave, setConfirmLeave] = React.useState(false)
       const [accountForm, setAccountForm] = React.useState(null)
-      const [accountUsername, setAccountUsername] = React.useState('')
-      const [accountPassword, setAccountPassword] = React.useState('')
       const [currentPassword, setCurrentPassword] = React.useState('')
       const [newPassword, setNewPassword] = React.useState('')
 
@@ -703,8 +681,6 @@ window.__ModuleLoader__.load({
         setNotice('')
         setConfirmLeave(false)
         setAccountForm(null)
-        setAccountUsername('')
-        setAccountPassword('')
         setCurrentPassword('')
         setNewPassword('')
         if (me !== null) {
@@ -799,29 +775,6 @@ window.__ModuleLoader__.load({
           refreshSoon()
         } catch (err) {
           fail(err, editing ? 'editor.error' : 'join.error')
-        } finally {
-          setBusy(false)
-        }
-      }
-
-      const saveCredentials = async () => {
-        setBusy(true)
-        setError('')
-        setNotice('')
-        try {
-          const data = await rpc('setCredentials', {
-            username: accountUsername.trim(),
-            password: accountPassword,
-          })
-          publish({ me: data.user })
-          setAccountForm(null)
-          setAccountUsername('')
-          setAccountPassword('')
-          setNotice(t('account.saved'))
-          await refresh()
-          refreshSoon()
-        } catch (err) {
-          fail(err, 'editor.error')
         } finally {
           setBusy(false)
         }
@@ -998,18 +951,9 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'dsh-muc-account-line' },
-              h(
-                'strong',
-                null,
-                me.username === null
-                  ? t('account.noUsername')
-                  : t('account.username', { username: me.username }),
-              ),
-              h('span', null, me.hasPassword ? t('account.hasPassword') : ''),
+              h('strong', null, t('account.username', { username: me.username })),
             ),
-            me.hasPassword
-              ? h('p', { className: 'dsh-muc-hint' }, t('account.changeHint'))
-              : h('p', { className: 'dsh-muc-hint' }, t('account.setHint')),
+            h('p', { className: 'dsh-muc-hint' }, t('account.changeHint')),
             accountForm === null
               ? h(
                   'button',
@@ -1017,55 +961,12 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'dsh-muc-button',
                     onClick: () => {
-                      setAccountForm(me.hasPassword ? 'password' : 'credentials')
+                      setAccountForm('password')
                       setError('')
                       setNotice('')
                     },
                   },
-                  t(me.hasPassword ? 'account.change' : 'account.set'),
-                )
-              : null,
-            accountForm === 'credentials'
-              ? h(
-                  React.Fragment,
-                  null,
-                  h(
-                    'label',
-                    { className: 'dsh-muc-field' },
-                    h('span', { className: 'dsh-muc-label' }, t('auth.username')),
-                    h('input', {
-                      className: 'dsh-muc-input',
-                      value: accountUsername,
-                      maxLength: 32,
-                      autoComplete: 'username',
-                      placeholder: t('auth.usernamePlaceholder'),
-                      onChange: event => setAccountUsername(event.target.value),
-                    }),
-                  ),
-                  h(
-                    'label',
-                    { className: 'dsh-muc-field' },
-                    h('span', { className: 'dsh-muc-label' }, t('auth.password')),
-                    h('input', {
-                      className: 'dsh-muc-input',
-                      type: 'password',
-                      value: accountPassword,
-                      maxLength: 128,
-                      autoComplete: 'new-password',
-                      placeholder: t('auth.passwordPlaceholder'),
-                      onChange: event => setAccountPassword(event.target.value),
-                    }),
-                  ),
-                  h(
-                    'div',
-                    { className: 'dsh-muc-actions' },
-                    h('button', {
-                      type: 'button',
-                      className: 'dsh-muc-button primary',
-                      disabled: busy,
-                      onClick: () => void saveCredentials(),
-                    }, t('account.save')),
-                  ),
+                  t('account.change'),
                 )
               : null,
             accountForm === 'password'
@@ -1153,7 +1054,6 @@ window.__ModuleLoader__.load({
                   onClick: () => void logout(),
                   disabled: busy,
                   style: { marginRight: 'auto' },
-                  title: me?.hasPassword ? undefined : t('account.logoutHint'),
                 }, t(confirmLeave ? 'account.logoutConfirm' : 'account.logout'))
               : null,
             h('button', { type: 'button', className: 'dsh-muc-button', onClick: close, disabled: busy }, t(editing ? 'editor.cancel' : 'join.later')),

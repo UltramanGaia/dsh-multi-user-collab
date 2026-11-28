@@ -12,7 +12,7 @@
  */
 
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -81,17 +81,6 @@ const ONLINE_WINDOW_MS = 75 * 1000
 const SAVE_DEBOUNCE_MS = 400
 
 /**
- * Resolve the default state file below the Harness home.
- * @returns absolute path of the JSON state file.
- */
-function defaultStateFile() {
-  const home = process.env.DSH_HOME !== undefined && process.env.DSH_HOME !== ''
-    ? process.env.DSH_HOME
-    : join(homedir(), '.dsh')
-  return join(home, 'multiuser-collab', 'state.json')
-}
-
-/**
  * Resolve the default SQLite database below the Harness home.
  * @returns absolute path of the database file.
  */
@@ -107,7 +96,7 @@ function defaultDatabaseFile() {
  * @returns fresh state.
  */
 function emptyState() {
-  return { version: 2, users: {}, usernames: {}, tokens: {}, sessions: {}, messages: {} }
+  return { version: 3, users: {}, usernames: {}, tokens: {}, sessions: {}, messages: {} }
 }
 
 /**
@@ -194,7 +183,6 @@ function publicUser(user) {
     avatar: user.avatar,
     color: user.color,
     createdAt: user.createdAt,
-    hasPassword: typeof user.passwordHash === 'string',
   }
 }
 
@@ -361,52 +349,19 @@ export function apply(ctx, config = {}) {
   const databaseFile = typeof config.databaseFile === 'string' && config.databaseFile !== ''
     ? config.databaseFile
     : defaultDatabaseFile()
-  const legacyStateFile = typeof config.stateFile === 'string' && config.stateFile !== ''
-    ? config.stateFile
-    : defaultStateFile()
 
-  let store
-  try {
-    mkdirSync(dirname(databaseFile), { recursive: true })
-    store = openStore(databaseFile)
-  } catch (error) {
-    logger.warn?.(`[multiuser-collab] SQLite unavailable, falling back to JSON: ${String(error)}`)
-  }
+  mkdirSync(dirname(databaseFile), { recursive: true })
+  const store = openStore(databaseFile)
 
-  let state = emptyState()
-  if (store !== undefined) {
-    state = sanitizeState(store.load())
-    if (store.isFresh()) {
-      try {
-        const legacy = sanitizeState(JSON.parse(readFileSync(legacyStateFile, 'utf8')))
-        if (Object.keys(legacy.users).length > 0) {
-          state = legacy
-          store.save(state)
-          try {
-            renameSync(legacyStateFile, `${legacyStateFile}.migrated-${Date.now()}`)
-          } catch {}
-          logger.info?.(
-            `[multiuser-collab] imported ${Object.keys(legacy.users).length} identities from JSON into SQLite`,
-          )
-        }
-      } catch (error) {
-        if (error?.code !== 'ENOENT') {
-          logger.warn?.(`[multiuser-collab] legacy JSON import failed: ${String(error)}`)
-        }
-      }
-    }
-  } else {
-    try {
-      state = sanitizeState(JSON.parse(readFileSync(legacyStateFile, 'utf8')))
-    } catch (error) {
-      if (error?.code !== 'ENOENT') {
-        logger.warn?.(`[multiuser-collab] state file unreadable, starting fresh: ${String(error)}`)
-        try {
-          renameSync(legacyStateFile, `${legacyStateFile}.invalid-${Date.now()}`)
-        } catch {}
-      }
-    }
+  const loaded = store.load()
+  const legacy = Object.values(loaded.users).some(
+    user => typeof user.username !== 'string' || typeof user.passwordHash !== 'string',
+  )
+  if (legacy) {
+    store.wipe()
+    logger.info?.('[multiuser-collab] cleared legacy browser identities; accounts start empty')
   }
+  let state = legacy ? emptyState() : sanitizeState(loaded)
 
   /** @type {Array<{ sessionId: string, userId: string, text: string, at: number }>} */
   let claims = []
@@ -419,24 +374,10 @@ export function apply(ctx, config = {}) {
 
   const saveNow = () => {
     dirty = false
-    if (store !== undefined) {
-      try {
-        store.save(state)
-      } catch (error) {
-        logger.warn?.(`[multiuser-collab] SQLite write failed: ${String(error)}`)
-        dirty = true
-      }
-      return
-    }
     try {
-      mkdirSync(dirname(legacyStateFile), { recursive: true })
-      const body = JSON.stringify(state)
-      const temporary = `${legacyStateFile}.${process.pid}.tmp`
-      writeFileSync(temporary, body, { encoding: 'utf8', mode: 0o600 })
-      renameSync(temporary, legacyStateFile)
-      chmodSync(legacyStateFile, 0o600)
+      store.save(state)
     } catch (error) {
-      logger.warn?.(`[multiuser-collab] state write failed: ${String(error)}`)
+      logger.warn?.(`[multiuser-collab] SQLite write failed: ${String(error)}`)
       dirty = true
     }
   }
@@ -778,42 +719,8 @@ export function apply(ctx, config = {}) {
     }
     touch(identity.userId)
 
-    if (op === 'setCredentials') {
-      const user = state.users[identity.userId]
-      if (typeof user.passwordHash === 'string') {
-        sendJson(res, 409, { error: 'already-credentialed' })
-        return
-      }
-      const username = cleanUsername(payload.username)
-      const password = cleanPassword(payload.password)
-      if (username === undefined) {
-        sendJson(res, 400, { error: 'invalid-username' })
-        return
-      }
-      if (password === undefined) {
-        sendJson(res, 400, { error: 'weak-password' })
-        return
-      }
-      const key = username.toLowerCase()
-      const owner = state.usernames[key]
-      if (owner !== undefined && owner !== user.id) {
-        sendJson(res, 409, { error: 'username-taken' })
-        return
-      }
-      state.usernames[key] = user.id
-      user.username = username
-      user.passwordHash = hashPassword(password)
-      saveSoon()
-      sendJson(res, 200, { user: publicUser(user) })
-      return
-    }
-
     if (op === 'changePassword') {
       const user = state.users[identity.userId]
-      if (typeof user.passwordHash !== 'string') {
-        sendJson(res, 409, { error: 'no-credentials' })
-        return
-      }
       if (!verifyPassword(payload.currentPassword, user.passwordHash)) {
         sendJson(res, 401, { error: 'bad-credentials' })
         return
@@ -893,7 +800,7 @@ export function apply(ctx, config = {}) {
       return
     }
 
-    if (op === 'logout' || op === 'leave') {
+    if (op === 'logout') {
       if (typeof body.token === 'string') delete state.tokens[body.token]
       presence.delete(identity.userId)
       typing.delete(identity.userId)
@@ -938,6 +845,6 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => {
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     if (dirty) saveNow()
-    store?.close()
+    store.close()
   }, 'multiuser-collab: state flush')
 }
