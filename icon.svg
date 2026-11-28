@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Shared workspace avatars">
+  <circle cx="11.5" cy="13.5" r="5" fill="#3b7fc4"/>
+  <circle cx="24.5" cy="13.5" r="5" fill="#7a63c7"/>
+  <path d="M18 13.4c3.87 0 7 2.9 7 6.48 0 2-1 3.75-2.56 4.94l.9 4.2-4.4-2.15c-.31.03-.62.05-.94.05-3.87 0-7-2.9-7-6.48s3.13-6.48 7-6.48z" fill="#e2603f"/>
+  <circle cx="15.1" cy="19.9" r="1" fill="#fff"/>
+  <circle cx="18" cy="19.9" r="1" fill="#fff"/>
+  <circle cx="20.9" cy="19.9" r="1" fill="#fff"/>
+</svg>

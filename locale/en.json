@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Shared team identity",
+    "description": "Turns one shared DSH instance into a small team workspace. Each browser joins once with a nickname and an avatar; the Session header then shows who created the Session and who collaborates in it, clicking that avatar stack lists every member with creator, online, and typing state, idle Session rows carry the creator's avatar, and every user message with a recorded author shows that author above the bubble. A strip under the composer keeps the current identity, the Session's member count, the online count, and a live typing indicator. Identity is stored in the browser and in this instance's state file (by default $DSH_HOME/multiuser-collab/state.json); it is a recognition layer, not authentication. Attribution can be missed when two members send the same text in one Session at the same moment, and messages recorded before the bundle was enabled show no author."
+  }
+}

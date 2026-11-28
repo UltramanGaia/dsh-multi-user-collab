@@ -1,0 +1,4 @@
+- insert:
+    - id: multiuser-collab
+      name: '@local/dsh-multiuser-collab'
+      config: {}
