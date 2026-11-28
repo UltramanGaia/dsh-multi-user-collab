@@ -667,8 +667,9 @@ window.__ModuleLoader__.load({
       if (!open) return null
 
       const close = () => {
-        if (editing) store.set({ editorOpen: false })
-        else store.set({ dismissed: true })
+        // A join dialog opened from the chip keeps `editorOpen` set; clearing
+        // only `dismissed` left it on screen and made "Later" look dead.
+        store.set(editing ? { editorOpen: false } : { editorOpen: false, dismissed: true })
       }
 
       const fail = (err, fallback) => {
