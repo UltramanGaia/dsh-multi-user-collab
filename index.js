@@ -11,10 +11,12 @@
  * @module @local/dsh-multiuser-collab
  */
 
-import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
+
+/** Account layer: unique usernames, scrypt password hashes, and per-device session tokens. */
 
 /** Host services the bundle cannot work without. */
 export const inject = ['webServer']
@@ -32,6 +34,25 @@ const PALETTE = [
 
 /** Maximum length of a display name. */
 const MAX_NAME = 32
+
+/** Login username length bounds and accepted shape (any language, no whitespace). */
+const MAX_USERNAME = 32
+const USERNAME_PATTERN = /^[^\s\u0000-\u001f\u007f]{2,32}$/u
+
+/** Password length bounds. */
+const MIN_PASSWORD = 8
+const MAX_PASSWORD = 128
+
+/** scrypt parameters used for stored password hashes. */
+const SCRYPT_N = 16384
+const SCRYPT_R = 8
+const SCRYPT_P = 1
+const SCRYPT_KEYLEN = 64
+
+/** Login throttling: window, failure budget, and lock duration per username. */
+const LOGIN_WINDOW_MS = 5 * 60 * 1000
+const LOGIN_MAX_FAILURES = 5
+const LOGIN_LOCK_MS = 60 * 1000
 
 /** Maximum number of authenticated messages kept per Session. */
 const MAX_AUTHORS_PER_SESSION = 600
@@ -73,11 +94,15 @@ function defaultStateFile() {
  * @returns fresh state.
  */
 function emptyState() {
-  return { version: 1, users: {}, tokens: {}, sessions: {}, messages: {} }
+  return { version: 2, users: {}, usernames: {}, tokens: {}, sessions: {}, messages: {} }
 }
 
 /**
  * Narrow one parsed state document to the shape this plugin understands.
+ *
+ * Existing installations predate accounts: their users have no credentials
+ * and keep working through their device tokens until they set a username and
+ * password from the identity dialog.
  * @param raw - parsed JSON value.
  * @returns safe state.
  */
@@ -89,14 +114,23 @@ function sanitizeState(raw) {
     for (const [id, value] of Object.entries(users)) {
       if (typeof value !== 'object' || value === null) continue
       if (typeof value.name !== 'string') continue
+      const username = typeof value.username === 'string' ? value.username.slice(0, MAX_USERNAME) : undefined
+      const passwordHash = typeof value.passwordHash === 'string' ? value.passwordHash : undefined
       state.users[id] = {
         id,
         name: value.name.slice(0, MAX_NAME),
         avatar: typeof value.avatar === 'string' ? value.avatar : '🦊',
         color: PALETTE.includes(value.color) ? value.color : PALETTE[0],
         createdAt: Number.isFinite(value.createdAt) ? value.createdAt : Date.now(),
+        ...(username === undefined ? {} : { username }),
+        ...(passwordHash === undefined ? {} : { passwordHash }),
       }
     }
+  }
+  for (const user of Object.values(state.users)) {
+    if (typeof user.username !== 'string' || typeof user.passwordHash !== 'string') continue
+    const key = user.username.toLowerCase()
+    if (state.usernames[key] === undefined) state.usernames[key] = user.id
   }
   const tokens = raw.tokens
   if (typeof tokens === 'object' && tokens !== null) {
@@ -135,27 +169,90 @@ function sanitizeState(raw) {
 }
 
 /**
- * Plan the next identity record for one registration.
- * @param state - current state.
- * @param token - the client's existing token, if any.
- * @returns the user, the token to keep, and whether a new user was created.
+ * Project one stored user onto the wire without its password hash.
+ * @param user - stored user record.
+ * @returns public user shape.
  */
-function registerUser(state, token) {
-  const existingId = typeof token === 'string' ? state.tokens[token] : undefined
-  const existing = existingId === undefined ? undefined : state.users[existingId]
-  if (existing !== undefined) return { user: existing, token, created: false, userToken: token }
-  const id = `u_${randomUUID().slice(0, 8)}`
-  const userToken = randomUUID()
-  const user = {
-    id,
-    name: '成员',
-    avatar: '🦊',
-    color: PALETTE[Object.keys(state.users).length % PALETTE.length],
-    createdAt: Date.now(),
+function publicUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    username: typeof user.username === 'string' ? user.username : null,
+    avatar: user.avatar,
+    color: user.color,
+    createdAt: user.createdAt,
+    hasPassword: typeof user.passwordHash === 'string',
   }
-  state.users[id] = user
-  state.tokens[userToken] = id
-  return { user, token: userToken, created: true, userToken }
+}
+
+/**
+ * Hash one password with scrypt and a fresh random salt.
+ * @param password - plain password.
+ * @returns storable `scrypt$N$r$p$salt$hash` string.
+ */
+function hashPassword(password) {
+  const salt = randomBytes(16)
+  const hash = scryptSync(password, salt, SCRYPT_KEYLEN, {
+    N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P,
+  })
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString('base64url')}$${hash.toString('base64url')}`
+}
+
+/**
+ * Verify one password against a stored hash.
+ * @param password - supplied password.
+ * @param stored - stored hash string, or undefined for a credential-less identity.
+ * @returns whether the password matches.
+ */
+function verifyPassword(password, stored) {
+  if (typeof password !== 'string' || typeof stored !== 'string') return false
+  const parts = stored.split('$')
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false
+  const n = Number(parts[1])
+  const r = Number(parts[2])
+  const p = Number(parts[3])
+  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(r) || !Number.isSafeInteger(p)) return false
+  // A tampered state file must not turn verification into a memory bomb.
+  if (n < 2 || n > 1 << 20 || r < 1 || r > 32 || p < 1 || p > 16) return false
+  let salt
+  let expected
+  try {
+    salt = Buffer.from(parts[4], 'base64url')
+    expected = Buffer.from(parts[5], 'base64url')
+  } catch {
+    return false
+  }
+  if (salt.length === 0 || expected.length === 0) return false
+  let actual
+  try {
+    actual = scryptSync(password, salt, expected.length, { N: n, r, p })
+  } catch {
+    return false
+  }
+  return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
+
+/**
+ * Clean one submitted login username.
+ * @param value - raw value.
+ * @returns normalized username or undefined when invalid.
+ */
+function cleanUsername(value) {
+  if (typeof value !== 'string') return undefined
+  const text = value.normalize('NFKC').trim()
+  if (!USERNAME_PATTERN.test(text)) return undefined
+  return text.slice(0, MAX_USERNAME)
+}
+
+/**
+ * Validate one submitted password.
+ * @param value - raw value.
+ * @returns the password or undefined when too short or too long.
+ */
+function cleanPassword(value) {
+  if (typeof value !== 'string') return undefined
+  if (value.length < MIN_PASSWORD || value.length > MAX_PASSWORD) return undefined
+  return value
 }
 
 /**
@@ -279,8 +376,9 @@ export function apply(ctx, config = {}) {
       mkdirSync(dirname(stateFile), { recursive: true })
       const body = JSON.stringify(state)
       const temporary = `${stateFile}.${process.pid}.tmp`
-      writeFileSync(temporary, body, 'utf8')
+      writeFileSync(temporary, body, { encoding: 'utf8', mode: 0o600 })
       renameSync(temporary, stateFile)
+      chmodSync(stateFile, 0o600)
     } catch (error) {
       logger.warn?.(`[multiuser-collab] state write failed: ${String(error)}`)
       dirty = true
@@ -313,6 +411,15 @@ export function apply(ctx, config = {}) {
     const user = state.users[userId]
     if (user === undefined) return undefined
     return { user, userId }
+  }
+
+  /** @type {Map<string, { count: number, at: number }>} username -> recent failures */
+  const loginFailures = new Map()
+
+  const issueToken = (userId) => {
+    const token = randomUUID()
+    state.tokens[token] = userId
+    return token
   }
 
   const ensureSession = (sessionId) => {
@@ -488,10 +595,7 @@ export function apply(ctx, config = {}) {
           .filter(([, mark]) => mark.sessionId === sessionId)
           .map(([id]) => id)
     const users = Object.values(state.users).map(user => ({
-      id: user.id,
-      name: user.name,
-      avatar: user.avatar,
-      color: user.color,
+      ...publicUser(user),
       online: now - (presence.get(user.id) ?? 0) <= ONLINE_WINDOW_MS,
     }))
     const records = Object.entries(state.sessions)
@@ -507,7 +611,7 @@ export function apply(ctx, config = {}) {
     }
     const authors = sessionId === undefined ? {} : { ...(state.messages[sessionId] ?? {}) }
     return {
-      me: state.users[userId] ?? null,
+      me: state.users[userId] === undefined ? null : publicUser(state.users[userId]),
       now,
       users,
       sessions,
@@ -538,21 +642,76 @@ export function apply(ctx, config = {}) {
     const payload = typeof body.payload === 'object' && body.payload !== null ? body.payload : {}
 
     if (op === 'register') {
-      const name = cleanName(payload.name)
-      const avatar = cleanAvatar(payload.avatar)
-      const color = PALETTE.includes(payload.color) ? payload.color : undefined
+      const username = cleanUsername(payload.username)
+      const password = cleanPassword(payload.password)
+      const name = cleanName(payload.name) ?? username
+      const avatar = cleanAvatar(payload.avatar) ?? '🦊'
+      const color = PALETTE.includes(payload.color)
+        ? payload.color
+        : PALETTE[Object.keys(state.users).length % PALETTE.length]
+      if (username === undefined) {
+        sendJson(res, 400, { error: 'invalid-username' })
+        return
+      }
+      if (password === undefined) {
+        sendJson(res, 400, { error: 'weak-password' })
+        return
+      }
       if (name === undefined) {
         sendJson(res, 400, { error: 'invalid-name' })
         return
       }
-      const registration = registerUser(state, body.token)
-      const user = registration.user
-      user.name = name
-      if (avatar !== undefined) user.avatar = avatar
-      if (color !== undefined) user.color = color
+      const key = username.toLowerCase()
+      if (state.usernames[key] !== undefined) {
+        sendJson(res, 409, { error: 'username-taken' })
+        return
+      }
+      const id = `u_${randomUUID().slice(0, 8)}`
+      const user = {
+        id,
+        name,
+        username,
+        passwordHash: hashPassword(password),
+        avatar,
+        color,
+        createdAt: Date.now(),
+      }
+      state.users[id] = user
+      state.usernames[key] = id
+      const token = issueToken(id)
+      touch(id)
+      saveSoon()
+      sendJson(res, 200, { token, user: publicUser(user) })
+      return
+    }
+
+    if (op === 'login') {
+      const username = cleanUsername(payload.username)
+      const password = typeof payload.password === 'string' ? payload.password : ''
+      if (username === undefined || password === '') {
+        sendJson(res, 401, { error: 'bad-credentials' })
+        return
+      }
+      const key = username.toLowerCase()
+      const now = Date.now()
+      const failure = loginFailures.get(key)
+      if (failure !== undefined && failure.count >= LOGIN_MAX_FAILURES && now - failure.at < LOGIN_LOCK_MS) {
+        sendJson(res, 429, { error: 'too-many-attempts' })
+        return
+      }
+      const userId = state.usernames[key]
+      const user = userId === undefined ? undefined : state.users[userId]
+      if (user === undefined || !verifyPassword(password, user.passwordHash)) {
+        const previous = failure !== undefined && now - failure.at < LOGIN_WINDOW_MS ? failure.count : 0
+        loginFailures.set(key, { count: previous + 1, at: now })
+        sendJson(res, 401, { error: 'bad-credentials' })
+        return
+      }
+      loginFailures.delete(key)
+      const token = issueToken(user.id)
       touch(user.id)
       saveSoon()
-      sendJson(res, 200, { token: registration.userToken, user })
+      sendJson(res, 200, { token, user: publicUser(user) })
       return
     }
 
@@ -562,6 +721,77 @@ export function apply(ctx, config = {}) {
       return
     }
     touch(identity.userId)
+
+    if (op === 'setCredentials') {
+      const user = state.users[identity.userId]
+      if (typeof user.passwordHash === 'string') {
+        sendJson(res, 409, { error: 'already-credentialed' })
+        return
+      }
+      const username = cleanUsername(payload.username)
+      const password = cleanPassword(payload.password)
+      if (username === undefined) {
+        sendJson(res, 400, { error: 'invalid-username' })
+        return
+      }
+      if (password === undefined) {
+        sendJson(res, 400, { error: 'weak-password' })
+        return
+      }
+      const key = username.toLowerCase()
+      const owner = state.usernames[key]
+      if (owner !== undefined && owner !== user.id) {
+        sendJson(res, 409, { error: 'username-taken' })
+        return
+      }
+      state.usernames[key] = user.id
+      user.username = username
+      user.passwordHash = hashPassword(password)
+      saveSoon()
+      sendJson(res, 200, { user: publicUser(user) })
+      return
+    }
+
+    if (op === 'changePassword') {
+      const user = state.users[identity.userId]
+      if (typeof user.passwordHash !== 'string') {
+        sendJson(res, 409, { error: 'no-credentials' })
+        return
+      }
+      if (!verifyPassword(payload.currentPassword, user.passwordHash)) {
+        sendJson(res, 401, { error: 'bad-credentials' })
+        return
+      }
+      const password = cleanPassword(payload.newPassword)
+      if (password === undefined) {
+        sendJson(res, 400, { error: 'weak-password' })
+        return
+      }
+      user.passwordHash = hashPassword(password)
+      for (const [token, owner] of Object.entries(state.tokens)) {
+        if (owner === user.id && token !== body.token) delete state.tokens[token]
+      }
+      saveSoon()
+      sendJson(res, 200, { user: publicUser(user) })
+      return
+    }
+
+    if (op === 'updateProfile') {
+      const user = state.users[identity.userId]
+      const name = cleanName(payload.name) ?? user.name
+      const avatar = cleanAvatar(payload.avatar)
+      const color = PALETTE.includes(payload.color) ? payload.color : user.color
+      if (name === undefined) {
+        sendJson(res, 400, { error: 'invalid-name' })
+        return
+      }
+      user.name = name
+      if (avatar !== undefined) user.avatar = avatar
+      user.color = color
+      saveSoon()
+      sendJson(res, 200, { user: publicUser(user) })
+      return
+    }
 
     if (op === 'state') {
       const sessionId = typeof payload.sessionId === 'string' && payload.sessionId !== ''
@@ -607,30 +837,10 @@ export function apply(ctx, config = {}) {
       return
     }
 
-    if (op === 'leave') {
-      const userId = identity.userId
-      for (const [token, owner] of Object.entries(state.tokens)) {
-        if (owner === userId) delete state.tokens[token]
-      }
-      delete state.users[userId]
-      presence.delete(userId)
-      typing.delete(userId)
-      for (const [id, record] of Object.entries(state.sessions)) {
-        if (record.creatorId === userId) record.creatorId = null
-        record.participantIds = record.participantIds.filter(participant => participant !== userId)
-        const table = state.messages[id]
-        if (table !== undefined) {
-          for (const [rpcId, owner] of Object.entries(table)) {
-            if (owner === userId) delete table[rpcId]
-          }
-          if (Object.keys(table).length === 0) delete state.messages[id]
-        }
-        if (record.creatorId === null && record.participantIds.length === 0 && state.messages[id] === undefined) {
-          delete state.sessions[id]
-        } else {
-          record.updatedAt = Date.now()
-        }
-      }
+    if (op === 'logout' || op === 'leave') {
+      if (typeof body.token === 'string') delete state.tokens[body.token]
+      presence.delete(identity.userId)
+      typing.delete(identity.userId)
       saveSoon()
       sendJson(res, 200, { ok: true })
       return

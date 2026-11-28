@@ -73,6 +73,13 @@ window.__ModuleLoader__.load({
 .dsh-muc-button.danger:hover { background:var(--dsw-alias-bg-layer-2); }
 .dsh-muc-button:disabled { opacity:.55; cursor:default; }
 .dsh-muc-error { font-size:12px; color:var(--dsw-alias-state-error-primary); margin:0; }
+.dsh-muc-tabs { display:flex; gap:6px; border-bottom:1px solid var(--dsw-alias-border-l1); padding-bottom:6px; }
+.dsh-muc-tab { flex:1; height:30px; border-radius:8px; border:1px solid transparent; background:none; color:var(--dsw-alias-label-secondary); font:inherit; font-size:13px; cursor:pointer; }
+.dsh-muc-tab[aria-selected="true"] { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); border-color:var(--dsw-alias-border-l1); }
+.dsh-muc-account-box { display:flex; flex-direction:column; gap:8px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; padding:10px; }
+.dsh-muc-account-line { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.dsh-muc-account-line strong { color:var(--dsw-alias-label-primary); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsh-muc-notice { font-size:12px; color:var(--dsw-alias-state-success-primary); margin:0; }
 .dsh-muc-members { display:flex; flex-direction:column; gap:2px; max-height:320px; overflow:auto; margin-top:-4px; }
 .dsh-muc-member { display:flex; align-items:center; gap:10px; padding:6px 2px; }
 .dsh-muc-member-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
@@ -106,7 +113,44 @@ window.__ModuleLoader__.load({
       'editor.required': '昵称不能为空。',
       'editor.error': '保存失败，请重试。',
       'bar.as': '以 {name} 发言',
-      'bar.join': '未加入协作空间，点击加入',
+      'bar.join': '未登录，点击登录',
+      'auth.loginTitle': '登录协作空间',
+      'auth.registerTitle': '注册协作账号',
+      'auth.hint': '账号只决定“你是谁”；实例访问仍由 DSH 的访问令牌控制。',
+      'auth.loginTab': '登录',
+      'auth.registerTab': '注册',
+      'auth.username': '用户名',
+      'auth.usernamePlaceholder': '用于登录，2–32 个字符',
+      'auth.password': '密码',
+      'auth.passwordPlaceholder': '至少 8 位',
+      'auth.name': '昵称',
+      'auth.namePlaceholder': '显示在头像旁，可重名',
+      'auth.login': '登录',
+      'auth.register': '注册',
+      'auth.busy': '请稍候…',
+      'account.title': '账号与身份',
+      'account.username': '用户名：{username}',
+      'account.noUsername': '此身份还没有账号密码',
+      'account.hasPassword': '密码已设置',
+      'account.set': '设置账号密码',
+      'account.change': '修改密码',
+      'account.setHint': '设置后可以在其他浏览器登录这个身份。',
+      'account.changeHint': '修改密码会让其他设备上的登录失效。',
+      'account.currentPassword': '当前密码',
+      'account.newPassword': '新密码',
+      'account.save': '保存',
+      'account.saved': '已保存。',
+      'account.logout': '退出登录',
+      'account.logoutConfirm': '确认退出？',
+      'account.logoutHint': '未设置账号密码的身份，退出后将无法找回。',
+      'error.usernameTaken': '这个用户名已被使用。',
+      'error.invalidUsername': '用户名需要 2–32 个字符，且不能包含空白。',
+      'error.weakPassword': '密码至少需要 8 位。',
+      'error.badCredentials': '用户名或密码不正确。',
+      'error.rateLimited': '尝试次数过多，请稍后再试。',
+      'error.invalidName': '昵称不能为空。',
+      'error.alreadyCredentialed': '这个身份已经设置过账号密码。',
+      'error.noCredentials': '这个身份还没有设置密码。',
       'bar.online': '在线 {count}',
       'bar.collaborators': '本会话 {count} 人',
       'bar.typing': '{names} 正在输入…',
@@ -147,7 +191,44 @@ window.__ModuleLoader__.load({
       'editor.required': 'A display name is required.',
       'editor.error': 'Could not save. Try again.',
       'bar.as': 'Chatting as {name}',
-      'bar.join': 'Not in the shared workspace — join',
+      'bar.join': 'Sign in to the shared workspace',
+      'auth.loginTitle': 'Sign in to the shared workspace',
+      'auth.registerTitle': 'Create a collaboration account',
+      'auth.hint': 'An account decides who you are; access to this instance is still controlled by the DSH access token.',
+      'auth.loginTab': 'Sign in',
+      'auth.registerTab': 'Register',
+      'auth.username': 'Username',
+      'auth.usernamePlaceholder': 'Used to sign in, 2–32 characters',
+      'auth.password': 'Password',
+      'auth.passwordPlaceholder': 'At least 8 characters',
+      'auth.name': 'Display name',
+      'auth.namePlaceholder': 'Shown beside your avatar; duplicates allowed',
+      'auth.login': 'Sign in',
+      'auth.register': 'Create account',
+      'auth.busy': 'Working…',
+      'account.title': 'Account and identity',
+      'account.username': 'Username: {username}',
+      'account.noUsername': 'This identity has no account credentials yet',
+      'account.hasPassword': 'Password set',
+      'account.set': 'Set username and password',
+      'account.change': 'Change password',
+      'account.setHint': 'After setting them you can sign in to this identity from another browser.',
+      'account.changeHint': 'Changing the password signs out your other devices.',
+      'account.currentPassword': 'Current password',
+      'account.newPassword': 'New password',
+      'account.save': 'Save',
+      'account.saved': 'Saved.',
+      'account.logout': 'Sign out',
+      'account.logoutConfirm': 'Confirm sign out?',
+      'account.logoutHint': 'An identity without a password cannot be recovered after signing out.',
+      'error.usernameTaken': 'That username is already taken.',
+      'error.invalidUsername': 'Usernames need 2–32 characters and no whitespace.',
+      'error.weakPassword': 'Passwords need at least 8 characters.',
+      'error.badCredentials': 'Wrong username or password.',
+      'error.rateLimited': 'Too many attempts. Try again later.',
+      'error.invalidName': 'A display name is required.',
+      'error.alreadyCredentialed': 'This identity already has account credentials.',
+      'error.noCredentials': 'This identity has no password yet.',
       'bar.online': '{count} online',
       'bar.collaborators': '{count} in this session',
       'bar.typing': '{names} typing…',
@@ -582,33 +663,67 @@ window.__ModuleLoader__.load({
     /* Identity dialog                                                     */
     /* ------------------------------------------------------------------ */
 
+    /** Error codes the Host account endpoints return. */
+    const AUTH_ERROR_KEYS = {
+      'username-taken': 'error.usernameTaken',
+      'invalid-username': 'error.invalidUsername',
+      'weak-password': 'error.weakPassword',
+      'bad-credentials': 'error.badCredentials',
+      'too-many-attempts': 'error.rateLimited',
+      'invalid-name': 'error.invalidName',
+      'already-credentialed': 'error.alreadyCredentialed',
+      'no-credentials': 'error.noCredentials',
+    }
+
     function IdentityDialog({ t }) {
       const snap = useCollab()
-      const editing = snap.me !== null
+      const me = snap.me
+      const editing = me !== null
       const open = snap.editorOpen || (snap.status === 'anonymous' && !snap.dismissed)
+      const [mode, setMode] = React.useState('login')
+      const [username, setUsername] = React.useState('')
+      const [password, setPassword] = React.useState('')
       const [name, setName] = React.useState('')
       const [avatar, setAvatar] = React.useState(EMOJIS[0])
       const [color, setColor] = React.useState(PALETTE[0])
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState('')
+      const [notice, setNotice] = React.useState('')
       const [initialized, setInitialized] = React.useState(false)
       const [confirmLeave, setConfirmLeave] = React.useState(false)
+      const [accountForm, setAccountForm] = React.useState(null)
+      const [accountUsername, setAccountUsername] = React.useState('')
+      const [accountPassword, setAccountPassword] = React.useState('')
+      const [currentPassword, setCurrentPassword] = React.useState('')
+      const [newPassword, setNewPassword] = React.useState('')
 
       React.useEffect(() => {
         if (!open) return
-        if (snap.me !== null) {
-          setName(snap.me.name)
-          setAvatar(snap.me.avatar)
-          setColor(snap.me.color)
-        } else if (!initialized) {
-          setName('')
-          setAvatar(EMOJIS[Math.floor(Math.random() * EMOJIS.length)])
-          setColor(PALETTE[Math.floor(Math.random() * PALETTE.length)])
-          setInitialized(true)
-        }
         setError('')
+        setNotice('')
         setConfirmLeave(false)
-      }, [open, snap.me?.id])
+        setAccountForm(null)
+        setAccountUsername('')
+        setAccountPassword('')
+        setCurrentPassword('')
+        setNewPassword('')
+        if (me !== null) {
+          setName(me.name)
+          setAvatar(me.avatar)
+          setColor(me.color)
+          setPassword('')
+        } else {
+          setMode('login')
+          setUsername('')
+          setPassword('')
+          setName('')
+          if (!initialized) {
+            setAvatar(EMOJIS[Math.floor(Math.random() * EMOJIS.length)])
+            setColor(PALETTE[Math.floor(Math.random() * PALETTE.length)])
+            setInitialized(true)
+          }
+        }
+      }, [open, me?.id])
 
       React.useEffect(() => {
         if (!open || !editing) return
@@ -626,7 +741,116 @@ window.__ModuleLoader__.load({
         else store.set({ dismissed: true })
       }
 
-      const leave = async () => {
+      const fail = (err, fallback) => {
+        setError(t(AUTH_ERROR_KEYS[err?.code] ?? fallback))
+      }
+
+      const acceptSession = data => {
+        writeIdentity({ userId: data.user.id, token: data.token })
+        publish({
+          status: 'ready',
+          me: data.user,
+          editorOpen: false,
+          dismissed: true,
+        })
+      }
+
+      const submit = async () => {
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          if (editing) {
+            const trimmed = name.trim()
+            if (trimmed === '') {
+              setError(t('error.invalidName'))
+              return
+            }
+            const data = await rpc('updateProfile', { name: trimmed, avatar, color })
+            publish({ me: data.user, editorOpen: false })
+            await refresh()
+            refreshSoon()
+            return
+          }
+          if (mode === 'login') {
+            if (username.trim() === '' || password === '') {
+              setError(t('error.badCredentials'))
+              return
+            }
+            const data = await rpc('login', { username: username.trim(), password })
+            acceptSession(data)
+            await refresh()
+            refreshSoon()
+            return
+          }
+          if (username.trim() === '' || password === '') {
+            setError(t('error.badCredentials'))
+            return
+          }
+          const data = await rpc('register', {
+            username: username.trim(),
+            password,
+            name: name.trim() === '' ? username.trim() : name.trim(),
+            avatar,
+            color,
+          })
+          acceptSession(data)
+          await refresh()
+          refreshSoon()
+        } catch (err) {
+          fail(err, editing ? 'editor.error' : 'join.error')
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const saveCredentials = async () => {
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          const data = await rpc('setCredentials', {
+            username: accountUsername.trim(),
+            password: accountPassword,
+          })
+          publish({ me: data.user })
+          setAccountForm(null)
+          setAccountUsername('')
+          setAccountPassword('')
+          setNotice(t('account.saved'))
+          await refresh()
+          refreshSoon()
+        } catch (err) {
+          fail(err, 'editor.error')
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const changePassword = async () => {
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          const data = await rpc('changePassword', {
+            currentPassword,
+            newPassword,
+          })
+          publish({ me: data.user })
+          setAccountForm(null)
+          setCurrentPassword('')
+          setNewPassword('')
+          setNotice(t('account.saved'))
+          await refresh()
+          refreshSoon()
+        } catch (err) {
+          fail(err, 'editor.error')
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const logout = async () => {
         if (!confirmLeave) {
           setConfirmLeave(true)
           return
@@ -634,116 +858,290 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setError('')
         try {
-          await rpc('leave')
-          writeIdentity(null)
-          publish({
-            status: 'anonymous',
-            me: null,
-            users: [],
-            sessions: {},
-            authors: {},
-            typing: [],
-            membersOpen: null,
-            editorOpen: false,
-            dismissed: true,
-            onlineCount: 0,
-          })
-          await refresh()
-        } catch {
-          setError(t('editor.error'))
-        } finally {
-          setBusy(false)
-        }
+          await rpc('logout')
+        } catch {}
+        writeIdentity(null)
+        publish({
+          status: 'anonymous',
+          me: null,
+          users: [],
+          sessions: {},
+          authors: {},
+          typing: [],
+          membersOpen: null,
+          editorOpen: false,
+          dismissed: true,
+          onlineCount: 0,
+        })
+        setBusy(false)
+        await refresh()
       }
 
-      const submit = async () => {
-        const trimmed = name.trim()
-        if (trimmed === '') {
-          setError(t(editing ? 'editor.required' : 'join.required'))
-          return
-        }
-        setBusy(true)
-        setError('')
-        try {
-          const data = await rpc('register', { name: trimmed, avatar, color })
-          writeIdentity({ userId: data.user.id, token: data.token })
-          publish({
-            status: 'ready',
-            me: data.user,
-            editorOpen: false,
-            dismissed: true,
-          })
-          await refresh()
-          refreshSoon()
-        } catch {
-          setError(t(editing ? 'editor.error' : 'join.error'))
-        } finally {
-          setBusy(false)
-        }
-      }
+      const tabs = editing
+        ? null
+        : h(
+            'div',
+            { className: 'dsh-muc-tabs', role: 'tablist' },
+            h('button', {
+              type: 'button',
+              role: 'tab',
+              className: 'dsh-muc-tab',
+              'aria-selected': mode === 'login',
+              onClick: () => { setMode('login'); setError('') },
+            }, t('auth.loginTab')),
+            h('button', {
+              type: 'button',
+              role: 'tab',
+              className: 'dsh-muc-tab',
+              'aria-selected': mode === 'register',
+              onClick: () => { setMode('register'); setError('') },
+            }, t('auth.registerTab')),
+          )
+
+      const usernameField = h(
+        'label',
+        { className: 'dsh-muc-field' },
+        h('span', { className: 'dsh-muc-label' }, t('auth.username')),
+        h('input', {
+          className: 'dsh-muc-input',
+          value: username,
+          maxLength: 32,
+          autoComplete: 'username',
+          autoFocus: true,
+          placeholder: t('auth.usernamePlaceholder'),
+          onChange: event => setUsername(event.target.value),
+          onKeyDown: event => {
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
+          },
+        }),
+      )
+
+      const passwordField = h(
+        'label',
+        { className: 'dsh-muc-field' },
+        h('span', { className: 'dsh-muc-label' }, t('auth.password')),
+        h('input', {
+          className: 'dsh-muc-input',
+          type: 'password',
+          value: password,
+          maxLength: 128,
+          autoComplete: mode === 'register' ? 'new-password' : 'current-password',
+          placeholder: t('auth.passwordPlaceholder'),
+          onChange: event => setPassword(event.target.value),
+          onKeyDown: event => {
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
+          },
+        }),
+      )
+
+      const nameField = h(
+        'label',
+        { className: 'dsh-muc-field' },
+        h('span', { className: 'dsh-muc-label' }, t('auth.name')),
+        h('input', {
+          className: 'dsh-muc-input',
+          value: name,
+          maxLength: 32,
+          placeholder: t('auth.namePlaceholder'),
+          onChange: event => setName(event.target.value),
+          onKeyDown: event => {
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
+          },
+        }),
+      )
+
+      const avatarField = h(
+        'div',
+        { className: 'dsh-muc-field' },
+        h('span', { className: 'dsh-muc-label' }, t('join.avatar')),
+        h(
+          'div',
+          { className: 'dsh-muc-emoji-grid' },
+          EMOJIS.map(glyph => h(
+            'button',
+            {
+              key: glyph,
+              type: 'button',
+              className: 'dsh-muc-emoji',
+              'aria-pressed': glyph === avatar,
+              onClick: () => setAvatar(glyph),
+            },
+            glyph,
+          )),
+        ),
+      )
+
+      const colorField = h(
+        'div',
+        { className: 'dsh-muc-field' },
+        h('span', { className: 'dsh-muc-label' }, t('join.color')),
+        h(
+          'div',
+          { className: 'dsh-muc-colors' },
+          PALETTE.map(swatch => h('button', {
+            key: swatch,
+            type: 'button',
+            className: 'dsh-muc-color',
+            'aria-pressed': swatch === color,
+            'aria-label': swatch,
+            style: { background: swatch },
+            onClick: () => setColor(swatch),
+          })),
+        ),
+      )
+
+      const accountBox = me === null
+        ? null
+        : h(
+            'div',
+            { className: 'dsh-muc-account-box' },
+            h(
+              'div',
+              { className: 'dsh-muc-account-line' },
+              h(
+                'strong',
+                null,
+                me.username === null
+                  ? t('account.noUsername')
+                  : t('account.username', { username: me.username }),
+              ),
+              h('span', null, me.hasPassword ? t('account.hasPassword') : ''),
+            ),
+            me.hasPassword
+              ? h('p', { className: 'dsh-muc-hint' }, t('account.changeHint'))
+              : h('p', { className: 'dsh-muc-hint' }, t('account.setHint')),
+            accountForm === null
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-muc-button',
+                    onClick: () => {
+                      setAccountForm(me.hasPassword ? 'password' : 'credentials')
+                      setError('')
+                      setNotice('')
+                    },
+                  },
+                  t(me.hasPassword ? 'account.change' : 'account.set'),
+                )
+              : null,
+            accountForm === 'credentials'
+              ? h(
+                  React.Fragment,
+                  null,
+                  h(
+                    'label',
+                    { className: 'dsh-muc-field' },
+                    h('span', { className: 'dsh-muc-label' }, t('auth.username')),
+                    h('input', {
+                      className: 'dsh-muc-input',
+                      value: accountUsername,
+                      maxLength: 32,
+                      autoComplete: 'username',
+                      placeholder: t('auth.usernamePlaceholder'),
+                      onChange: event => setAccountUsername(event.target.value),
+                    }),
+                  ),
+                  h(
+                    'label',
+                    { className: 'dsh-muc-field' },
+                    h('span', { className: 'dsh-muc-label' }, t('auth.password')),
+                    h('input', {
+                      className: 'dsh-muc-input',
+                      type: 'password',
+                      value: accountPassword,
+                      maxLength: 128,
+                      autoComplete: 'new-password',
+                      placeholder: t('auth.passwordPlaceholder'),
+                      onChange: event => setAccountPassword(event.target.value),
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dsh-muc-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'dsh-muc-button primary',
+                      disabled: busy,
+                      onClick: () => void saveCredentials(),
+                    }, t('account.save')),
+                  ),
+                )
+              : null,
+            accountForm === 'password'
+              ? h(
+                  React.Fragment,
+                  null,
+                  h(
+                    'label',
+                    { className: 'dsh-muc-field' },
+                    h('span', { className: 'dsh-muc-label' }, t('account.currentPassword')),
+                    h('input', {
+                      className: 'dsh-muc-input',
+                      type: 'password',
+                      value: currentPassword,
+                      maxLength: 128,
+                      autoComplete: 'current-password',
+                      onChange: event => setCurrentPassword(event.target.value),
+                    }),
+                  ),
+                  h(
+                    'label',
+                    { className: 'dsh-muc-field' },
+                    h('span', { className: 'dsh-muc-label' }, t('account.newPassword')),
+                    h('input', {
+                      className: 'dsh-muc-input',
+                      type: 'password',
+                      value: newPassword,
+                      maxLength: 128,
+                      autoComplete: 'new-password',
+                      onChange: event => setNewPassword(event.target.value),
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dsh-muc-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'dsh-muc-button primary',
+                      disabled: busy,
+                      onClick: () => void changePassword(),
+                    }, t('account.save')),
+                  ),
+                )
+              : null,
+          )
 
       return h(
         'div',
         { className: 'dsh-muc-scrim', role: 'presentation', onMouseDown: event => { if (event.target === event.currentTarget) close() } },
         h(
           'div',
-          { className: 'dsh-muc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(editing ? 'editor.title' : 'join.title') },
-          h('h2', { className: 'dsh-muc-title' }, t(editing ? 'editor.title' : 'join.title')),
-          editing ? null : h('p', { className: 'dsh-muc-hint' }, t('join.hint')),
-          h(
-            'label',
-            { className: 'dsh-muc-field' },
-            h('span', { className: 'dsh-muc-label' }, t('join.name')),
-            h('input', {
-              className: 'dsh-muc-input',
-              value: name,
-              maxLength: 32,
-              autoFocus: true,
-              placeholder: t('join.namePlaceholder'),
-              onChange: event => setName(event.target.value),
-              onKeyDown: event => {
-                if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
-              },
-            }),
-          ),
-          h(
-            'div',
-            { className: 'dsh-muc-field' },
-            h('span', { className: 'dsh-muc-label' }, t('join.avatar')),
-            h(
-              'div',
-              { className: 'dsh-muc-emoji-grid' },
-              EMOJIS.map(glyph => h(
-                'button',
-                {
-                  key: glyph,
-                  type: 'button',
-                  className: 'dsh-muc-emoji',
-                  'aria-pressed': glyph === avatar,
-                  onClick: () => setAvatar(glyph),
-                },
-                glyph,
-              )),
-            ),
-          ),
-          h(
-            'div',
-            { className: 'dsh-muc-field' },
-            h('span', { className: 'dsh-muc-label' }, t('join.color')),
-            h(
-              'div',
-              { className: 'dsh-muc-colors' },
-              PALETTE.map(swatch => h('button', {
-                key: swatch,
-                type: 'button',
-                className: 'dsh-muc-color',
-                'aria-pressed': swatch === color,
-                'aria-label': swatch,
-                style: { background: swatch },
-                onClick: () => setColor(swatch),
-              })),
-            ),
-          ),
+          { className: 'dsh-muc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(editing ? 'account.title' : mode === 'login' ? 'auth.loginTitle' : 'auth.registerTitle') },
+          h('h2', { className: 'dsh-muc-title' }, t(editing ? 'account.title' : mode === 'login' ? 'auth.loginTitle' : 'auth.registerTitle')),
+          editing ? null : h('p', { className: 'dsh-muc-hint' }, t('auth.hint')),
+          tabs,
+          editing
+            ? h(
+                React.Fragment,
+                null,
+                accountBox,
+                nameField,
+                avatarField,
+                colorField,
+              )
+            : mode === 'login'
+              ? h(React.Fragment, null, usernameField, passwordField)
+              : h(
+                  React.Fragment,
+                  null,
+                  usernameField,
+                  nameField,
+                  passwordField,
+                  avatarField,
+                  colorField,
+                ),
+          notice === '' ? null : h('p', { className: 'dsh-muc-notice' }, notice),
           error === '' ? null : h('p', { className: 'dsh-muc-error' }, error),
           h(
             'div',
@@ -752,16 +1150,17 @@ window.__ModuleLoader__.load({
               ? h('button', {
                   type: 'button',
                   className: 'dsh-muc-button danger',
-                  onClick: () => void leave(),
+                  onClick: () => void logout(),
                   disabled: busy,
                   style: { marginRight: 'auto' },
-                }, t(confirmLeave ? 'editor.leaveConfirm' : 'editor.leave'))
+                  title: me?.hasPassword ? undefined : t('account.logoutHint'),
+                }, t(confirmLeave ? 'account.logoutConfirm' : 'account.logout'))
               : null,
             h('button', { type: 'button', className: 'dsh-muc-button', onClick: close, disabled: busy }, t(editing ? 'editor.cancel' : 'join.later')),
             h(
               'button',
               { type: 'button', className: 'dsh-muc-button primary', onClick: () => void submit(), disabled: busy },
-              t(busy ? (editing ? 'editor.saving' : 'join.saving') : editing ? 'editor.save' : 'join.submit'),
+              t(busy ? (editing ? 'editor.saving' : 'auth.busy') : editing ? 'editor.save' : mode === 'login' ? 'auth.login' : 'auth.register'),
             ),
           ),
         ),
