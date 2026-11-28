@@ -34,9 +34,6 @@ const PALETTE = [
   '#e2603f', '#d99a2b', '#5f9b4a', '#2f9c8a', '#3b7fc4', '#7a63c7', '#bd5c9a', '#6d7480',
 ]
 
-/** Maximum length of a display name. */
-const MAX_NAME = 32
-
 /** Login username length bounds and accepted shape (any language, no whitespace). */
 const MAX_USERNAME = 32
 const USERNAME_PATTERN = /^[^\s\u0000-\u001f\u007f]{2,32}$/u
@@ -115,22 +112,18 @@ function sanitizeState(raw) {
   if (typeof users === 'object' && users !== null) {
     for (const [id, value] of Object.entries(users)) {
       if (typeof value !== 'object' || value === null) continue
-      if (typeof value.name !== 'string') continue
-      const username = typeof value.username === 'string' ? value.username.slice(0, MAX_USERNAME) : undefined
-      const passwordHash = typeof value.passwordHash === 'string' ? value.passwordHash : undefined
+      if (typeof value.username !== 'string' || typeof value.passwordHash !== 'string') continue
       state.users[id] = {
         id,
-        name: value.name.slice(0, MAX_NAME),
+        username: value.username.slice(0, MAX_USERNAME),
+        passwordHash: value.passwordHash,
         avatar: typeof value.avatar === 'string' ? value.avatar : '🦊',
         color: PALETTE.includes(value.color) ? value.color : PALETTE[0],
         createdAt: Number.isFinite(value.createdAt) ? value.createdAt : Date.now(),
-        ...(username === undefined ? {} : { username }),
-        ...(passwordHash === undefined ? {} : { passwordHash }),
       }
     }
   }
   for (const user of Object.values(state.users)) {
-    if (typeof user.username !== 'string' || typeof user.passwordHash !== 'string') continue
     const key = user.username.toLowerCase()
     if (state.usernames[key] === undefined) state.usernames[key] = user.id
   }
@@ -178,8 +171,7 @@ function sanitizeState(raw) {
 function publicUser(user) {
   return {
     id: user.id,
-    name: user.name,
-    username: typeof user.username === 'string' ? user.username : null,
+    username: user.username,
     avatar: user.avatar,
     color: user.color,
     createdAt: user.createdAt,
@@ -254,18 +246,6 @@ function cleanPassword(value) {
   if (typeof value !== 'string') return undefined
   if (value.length < MIN_PASSWORD || value.length > MAX_PASSWORD) return undefined
   return value
-}
-
-/**
- * Clean one submitted display name.
- * @param value - raw value.
- * @returns trimmed, printable name or undefined.
- */
-function cleanName(value) {
-  if (typeof value !== 'string') return undefined
-  const text = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ')
-  if (text === '') return undefined
-  return text.slice(0, MAX_NAME)
 }
 
 /**
@@ -641,7 +621,6 @@ export function apply(ctx, config = {}) {
     if (op === 'register') {
       const username = cleanUsername(payload.username)
       const password = cleanPassword(payload.password)
-      const name = cleanName(payload.name) ?? username
       const avatar = cleanAvatar(payload.avatar) ?? '🦊'
       const color = PALETTE.includes(payload.color)
         ? payload.color
@@ -654,10 +633,6 @@ export function apply(ctx, config = {}) {
         sendJson(res, 400, { error: 'weak-password' })
         return
       }
-      if (name === undefined) {
-        sendJson(res, 400, { error: 'invalid-name' })
-        return
-      }
       const key = username.toLowerCase()
       if (state.usernames[key] !== undefined) {
         sendJson(res, 409, { error: 'username-taken' })
@@ -666,7 +641,6 @@ export function apply(ctx, config = {}) {
       const id = `u_${randomUUID().slice(0, 8)}`
       const user = {
         id,
-        name,
         username,
         passwordHash: hashPassword(password),
         avatar,
@@ -741,14 +715,8 @@ export function apply(ctx, config = {}) {
 
     if (op === 'updateProfile') {
       const user = state.users[identity.userId]
-      const name = cleanName(payload.name) ?? user.name
       const avatar = cleanAvatar(payload.avatar)
       const color = PALETTE.includes(payload.color) ? payload.color : user.color
-      if (name === undefined) {
-        sendJson(res, 400, { error: 'invalid-name' })
-        return
-      }
-      user.name = name
       if (avatar !== undefined) user.avatar = avatar
       user.color = color
       saveSoon()

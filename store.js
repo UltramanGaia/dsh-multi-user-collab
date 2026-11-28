@@ -20,9 +20,8 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  username TEXT UNIQUE,
-  password_hash TEXT,
+  username TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
   avatar TEXT NOT NULL,
   color TEXT NOT NULL,
   created_at INTEGER NOT NULL
@@ -62,6 +61,30 @@ export function openStore(file) {
   db.exec('PRAGMA synchronous = NORMAL')
   db.exec('PRAGMA busy_timeout = 3000')
   db.exec(SCHEMA)
+  const columns = db.prepare('PRAGMA table_info(users)').all().map(column => column.name)
+  if (columns.includes('name')) {
+    // v1 kept a separate display name; v2 uses the unique username for display.
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(`CREATE TABLE users_v2 (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        avatar TEXT NOT NULL,
+        color TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`)
+      db.exec(`INSERT OR IGNORE INTO users_v2 (id, username, password_hash, avatar, color, created_at)
+        SELECT id, COALESCE(NULLIF(username, ''), name), password_hash, avatar, color, created_at
+        FROM users WHERE username IS NOT NULL AND password_hash IS NOT NULL`)
+      db.exec('DROP TABLE users')
+      db.exec('ALTER TABLE users_v2 RENAME TO users')
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
   for (const suffix of ['', '-wal', '-shm']) {
     try {
       if (existsSync(`${file}${suffix}`)) chmodSync(`${file}${suffix}`, 0o600)
@@ -73,9 +96,9 @@ export function openStore(file) {
     readMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
     countUsers: db.prepare('SELECT count(*) AS total FROM users'),
     listUsers: db.prepare('SELECT * FROM users'),
-    upsertUser: db.prepare(`INSERT INTO users (id, name, username, password_hash, avatar, color, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username,
+    upsertUser: db.prepare(`INSERT INTO users (id, username, password_hash, avatar, color, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET username = excluded.username,
         password_hash = excluded.password_hash, avatar = excluded.avatar,
         color = excluded.color, created_at = excluded.created_at`),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
@@ -108,12 +131,11 @@ export function openStore(file) {
     for (const row of statements.listUsers.all()) {
       users[row.id] = {
         id: row.id,
-        name: row.name,
+        username: row.username,
+        passwordHash: row.password_hash,
         avatar: row.avatar,
         color: row.color,
         createdAt: row.created_at,
-        ...(row.username === null ? {} : { username: row.username }),
-        ...(row.password_hash === null ? {} : { passwordHash: row.password_hash }),
       }
     }
     const tokens = {}
@@ -152,7 +174,7 @@ export function openStore(file) {
       const userIds = new Set(statements.listUserIds.all().map(row => row.id))
       for (const user of Object.values(state.users)) {
         statements.upsertUser.run(
-          user.id, user.name, user.username ?? null, user.passwordHash ?? null,
+          user.id, user.username, user.passwordHash,
           user.avatar, user.color, user.createdAt,
         )
         userIds.delete(user.id)

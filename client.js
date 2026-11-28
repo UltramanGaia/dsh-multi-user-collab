@@ -95,8 +95,6 @@ window.__ModuleLoader__.load({
     const zh = {
       'join.title': '加入协作空间',
       'join.hint': '这个实例由多人共享。填写昵称并挑一个头像，同事就能在会话里认出你。身份只保存在你的浏览器和这台实例上。',
-      'join.name': '昵称',
-      'join.namePlaceholder': '例如：小明',
       'join.avatar': '头像',
       'join.color': '颜色',
       'join.submit': '加入',
@@ -121,8 +119,6 @@ window.__ModuleLoader__.load({
       'auth.usernamePlaceholder': '用于登录，2–32 个字符',
       'auth.password': '密码',
       'auth.passwordPlaceholder': '至少 8 位',
-      'auth.name': '昵称',
-      'auth.namePlaceholder': '显示在头像旁，可重名',
       'auth.login': '登录',
       'auth.register': '注册',
       'auth.busy': '请稍候…',
@@ -141,7 +137,6 @@ window.__ModuleLoader__.load({
       'error.weakPassword': '密码至少需要 8 位。',
       'error.badCredentials': '用户名或密码不正确。',
       'error.rateLimited': '尝试次数过多，请稍后再试。',
-      'error.invalidName': '昵称不能为空。',
       'bar.online': '在线 {count}',
       'bar.collaborators': '本会话 {count} 人',
       'bar.typing': '{names} 正在输入…',
@@ -164,8 +159,6 @@ window.__ModuleLoader__.load({
     const en = {
       'join.title': 'Join the shared workspace',
       'join.hint': 'This instance is shared. Pick a display name and an avatar so teammates can recognize you in a Session. Your identity stays in this browser and on this instance.',
-      'join.name': 'Display name',
-      'join.namePlaceholder': 'e.g. Alex',
       'join.avatar': 'Avatar',
       'join.color': 'Colour',
       'join.submit': 'Join',
@@ -190,8 +183,6 @@ window.__ModuleLoader__.load({
       'auth.usernamePlaceholder': 'Used to sign in, 2–32 characters',
       'auth.password': 'Password',
       'auth.passwordPlaceholder': 'At least 8 characters',
-      'auth.name': 'Display name',
-      'auth.namePlaceholder': 'Shown beside your avatar; duplicates allowed',
       'auth.login': 'Sign in',
       'auth.register': 'Create account',
       'auth.busy': 'Working…',
@@ -210,7 +201,6 @@ window.__ModuleLoader__.load({
       'error.weakPassword': 'Passwords need at least 8 characters.',
       'error.badCredentials': 'Wrong username or password.',
       'error.rateLimited': 'Too many attempts. Try again later.',
-      'error.invalidName': 'A display name is required.',
       'bar.online': '{count} online',
       'bar.collaborators': '{count} in this session',
       'bar.typing': '{names} typing…',
@@ -458,7 +448,7 @@ window.__ModuleLoader__.load({
           key: entry.id,
           user: entry.user,
           size: 18,
-          title: `${entry.user.name}${entry.id === record.creatorId ? ` · ${t('role.creator')}` : ''}${entry.user.online ? ` · ${t('presence.online')}` : ''}`,
+          title: `${entry.user.username}${entry.id === record.creatorId ? ` · ${t('role.creator')}` : ''}${entry.user.online ? ` · ${t('presence.online')}` : ''}`,
         })),
         resolved.length > shown.length
           ? h('span', { className: 'dsh-muc-more' }, `+${resolved.length - shown.length}`)
@@ -475,7 +465,7 @@ window.__ModuleLoader__.load({
       return h(Avatar, {
         user,
         size: 15,
-        title: t('sidebar.creator', { name: user.name }),
+        title: t('sidebar.creator', { name: user.username }),
       })
     }
 
@@ -490,7 +480,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'dsh-muc-author', 'data-collab-author': userId },
         h(Avatar, { user, size: 16 }),
-        h('span', { className: 'dsh-muc-author-name' }, user.name),
+        h('span', { className: 'dsh-muc-author-name' }, user.username),
       )
     }
 
@@ -567,7 +557,7 @@ window.__ModuleLoader__.load({
           type: 'button',
           className: compact === true ? 'dsh-muc-chip' : 'dsh-muc-bar-id',
           onClick: onOpen,
-          title: me === null ? t('bar.join') : t('bar.as', { name: me.name }),
+          title: me === null ? t('bar.join') : t('bar.as', { name: me.username }),
         },
         h(Avatar, { user: me ?? { avatar: '👋', color: PALETTE[4] }, size: compact === true ? 15 : 16 }),
         h('span', { className: 'dsh-muc-chip-label' }, label),
@@ -585,7 +575,7 @@ window.__ModuleLoader__.load({
         : new Set([record.creatorId, ...(record.participantIds ?? [])].filter(id => id !== null && id !== undefined)).size
       const typingNames = (snap.typing ?? [])
         .filter(id => id !== snap.me?.id)
-        .map(id => userById(snap, id)?.name)
+        .map(id => userById(snap, id)?.username)
         .filter(name => typeof name === 'string')
       const typingLabel = typingNames.length === 0
         ? undefined
@@ -596,7 +586,7 @@ window.__ModuleLoader__.load({
         { className: 'dsh-muc-bar', 'data-collab-bar': '' },
         h(IdentityChip, {
           me: snap.me,
-          label: snap.me === null ? t('bar.join') : t('bar.as', { name: snap.me.name }),
+          label: snap.me === null ? t('bar.join') : t('bar.as', { name: snap.me.username }),
           onOpen: () => store.set({ editorOpen: true }),
           t,
           compact: false,
@@ -633,7 +623,7 @@ window.__ModuleLoader__.load({
         { className: 'dsh-muc-hero-chip', 'data-collab-hero-chip': '' },
         h(IdentityChip, {
           me: snap.me,
-          label: snap.me === null ? t('bar.join') : snap.me.name,
+          label: snap.me === null ? t('bar.join') : snap.me.username,
           onOpen: () => store.set({ editorOpen: true }),
           t,
           compact: true,
@@ -652,7 +642,6 @@ window.__ModuleLoader__.load({
       'weak-password': 'error.weakPassword',
       'bad-credentials': 'error.badCredentials',
       'too-many-attempts': 'error.rateLimited',
-      'invalid-name': 'error.invalidName',
     }
 
     function IdentityDialog({ t }) {
@@ -663,7 +652,6 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = React.useState('login')
       const [username, setUsername] = React.useState('')
       const [password, setPassword] = React.useState('')
-      const [name, setName] = React.useState('')
       const [avatar, setAvatar] = React.useState(EMOJIS[0])
       const [color, setColor] = React.useState(PALETTE[0])
       const [busy, setBusy] = React.useState(false)
@@ -684,7 +672,6 @@ window.__ModuleLoader__.load({
         setCurrentPassword('')
         setNewPassword('')
         if (me !== null) {
-          setName(me.name)
           setAvatar(me.avatar)
           setColor(me.color)
           setPassword('')
@@ -692,7 +679,6 @@ window.__ModuleLoader__.load({
           setMode('login')
           setUsername('')
           setPassword('')
-          setName('')
           if (!initialized) {
             setAvatar(EMOJIS[Math.floor(Math.random() * EMOJIS.length)])
             setColor(PALETTE[Math.floor(Math.random() * PALETTE.length)])
@@ -737,12 +723,7 @@ window.__ModuleLoader__.load({
         setNotice('')
         try {
           if (editing) {
-            const trimmed = name.trim()
-            if (trimmed === '') {
-              setError(t('error.invalidName'))
-              return
-            }
-            const data = await rpc('updateProfile', { name: trimmed, avatar, color })
+            const data = await rpc('updateProfile', { avatar, color })
             publish({ me: data.user, editorOpen: false })
             await refresh()
             refreshSoon()
@@ -766,7 +747,6 @@ window.__ModuleLoader__.load({
           const data = await rpc('register', {
             username: username.trim(),
             password,
-            name: name.trim() === '' ? username.trim() : name.trim(),
             avatar,
             color,
           })
@@ -881,22 +861,6 @@ window.__ModuleLoader__.load({
           autoComplete: mode === 'register' ? 'new-password' : 'current-password',
           placeholder: t('auth.passwordPlaceholder'),
           onChange: event => setPassword(event.target.value),
-          onKeyDown: event => {
-            if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
-          },
-        }),
-      )
-
-      const nameField = h(
-        'label',
-        { className: 'dsh-muc-field' },
-        h('span', { className: 'dsh-muc-label' }, t('auth.name')),
-        h('input', {
-          className: 'dsh-muc-input',
-          value: name,
-          maxLength: 32,
-          placeholder: t('auth.namePlaceholder'),
-          onChange: event => setName(event.target.value),
           onKeyDown: event => {
             if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
           },
@@ -1027,7 +991,6 @@ window.__ModuleLoader__.load({
                 React.Fragment,
                 null,
                 accountBox,
-                nameField,
                 avatarField,
                 colorField,
               )
@@ -1037,7 +1000,6 @@ window.__ModuleLoader__.load({
                   React.Fragment,
                   null,
                   usernameField,
-                  nameField,
                   passwordField,
                   avatarField,
                   colorField,
@@ -1099,7 +1061,7 @@ window.__ModuleLoader__.load({
         if (left.id === record.creatorId) return -1
         if (right.id === record.creatorId) return 1
         if (left.user.online !== right.user.online) return left.user.online ? -1 : 1
-        return left.user.name.localeCompare(right.user.name)
+        return left.user.username.localeCompare(right.user.username)
       })
       const typingSet = new Set(snap.typing ?? [])
       const close = () => store.set({ membersOpen: null })
@@ -1128,7 +1090,7 @@ window.__ModuleLoader__.load({
                   h(
                     'span',
                     { className: 'dsh-muc-member-name' },
-                    row.user.name,
+                    row.user.username,
                     row.id === snap.me?.id
                       ? h('span', { className: 'dsh-muc-member-you' }, ` (${t('members.you')})`)
                       : null,
