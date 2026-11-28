@@ -164,6 +164,37 @@ function sanitizeState(raw) {
 }
 
 /**
+ * Keep only authors as participants and drop records that describe nobody.
+ *
+ * Earlier builds treated opening a Session as participation, which marked
+ * members who only browsed it. Attribution is the durable signal: a Session
+ * participant is a user with an attributed message there.
+ * @param state - in-memory state tables.
+ * @returns whether anything changed.
+ */
+function reconcileParticipants(state) {
+  let changed = false
+  for (const [sessionId, record] of Object.entries(state.sessions)) {
+    const authors = new Set(Object.values(state.messages[sessionId] ?? {}))
+    const kept = record.participantIds.filter(userId => authors.has(userId))
+    if (kept.length !== record.participantIds.length) {
+      record.participantIds = kept
+      changed = true
+    }
+    if (record.creatorId !== null && !authors.has(record.creatorId)) {
+      record.creatorId = null
+      changed = true
+    }
+    if (record.creatorId === null && kept.length === 0) {
+      delete state.sessions[sessionId]
+      delete state.messages[sessionId]
+      changed = true
+    }
+  }
+  return changed
+}
+
+/**
  * Project one stored user onto the wire without its password hash.
  * @param user - stored user record.
  * @returns public user shape.
@@ -342,6 +373,7 @@ export function apply(ctx, config = {}) {
     logger.info?.('[multiuser-collab] cleared legacy browser identities; accounts start empty')
   }
   let state = legacy ? emptyState() : sanitizeState(loaded)
+  if (!legacy && reconcileParticipants(state)) store.save(state)
 
   /** @type {Array<{ sessionId: string, userId: string, text: string, at: number }>} */
   let claims = []
@@ -733,20 +765,14 @@ export function apply(ctx, config = {}) {
     }
 
     if (op === 'openSession') {
+      // Kept as a read for older pages; opening a Session no longer makes the
+      // opener a participant. Only an attributed message does that.
       const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.slice(0, 200) : ''
       if (sessionId === '') {
         sendJson(res, 400, { error: 'invalid-session' })
         return
       }
-      // Opening a Session is participation: the header stack, the member panel
-      // and the "N in this session" strip must agree before the first message.
-      // The creator is decided from the first user message (claimCreator), not
-      // here: a workspace-level New Session draft is opened by every browser
-      // that loads the app, so the member who merely opened it is not its author.
-      const record = ensureSession(sessionId)
-      addParticipant(sessionId, identity.userId)
-      saveSoon()
-      sendJson(res, 200, { creatorId: record.creatorId })
+      sendJson(res, 200, { creatorId: state.sessions[sessionId]?.creatorId ?? null })
       return
     }
 

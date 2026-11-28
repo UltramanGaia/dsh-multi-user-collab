@@ -498,8 +498,8 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     /**
-     * Shared per-Session collaboration effects: record the opener, keep the
-     * observed Session current, and claim the composer's next submission.
+     * Shared per-Session collaboration effects: keep the observed Session
+     * current, claim the composer's next submission, and report typing.
      * @param sessionId - current Session identity.
      * @param useInput - Session input snapshot hook.
      * @returns the current input snapshot.
@@ -517,8 +517,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (sessionId === undefined) return
         store.set({ sessionId })
-        if (me === null) return
-        void rpc('openSession', { sessionId }).then(() => refreshSoon()).catch(() => {})
+        if (me !== null) refreshSoon()
       }, [sessionId, me?.id])
 
       React.useEffect(() => {
