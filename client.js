@@ -42,6 +42,11 @@ window.__ModuleLoader__.load({
 .dsh-muc-stack-button:hover { background:var(--dsw-alias-bg-layer-2); }
 .dsh-muc-more { font-size:11px; color:var(--dsw-alias-label-secondary); margin-left:3px; }
 .dsh-muc-bar { display:flex; align-items:center; justify-content:flex-start; gap:8px; padding:2px 2px 0; min-height:22px; font-size:12px; color:var(--dsw-alias-label-secondary); }
+/* Pin the identity chip to the far left of the composer status row, aligned
+   with the composer card, while the host keeps its status pills centered.
+   Narrow viewports go back to an inline chip so nothing can overlap. */
+.dsh-muc-bar { position:absolute; left:calc(50% - var(--dsh-composer-card-max-width, 100%) / 2 + var(--dsh-composer-side-clearance, 0px)); bottom:4px; }
+@media (max-width: 760px) { .dsh-muc-bar { position:static; } }
 .dsh-muc-bar-id { display:inline-flex; align-items:center; gap:6px; background:none; border:0; padding:0; color:inherit; font:inherit; cursor:pointer; border-radius:6px; }
 .dsh-muc-bar-id:hover { color:var(--dsw-alias-label-primary); }
 .dsh-muc-chip { display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 8px 0 4px; border-radius:999px; border:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
