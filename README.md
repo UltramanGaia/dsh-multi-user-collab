@@ -21,7 +21,8 @@
 - 新用户注册时填写 **用户名 + 密码 + 昵称 + 头像/颜色**；用户名唯一、用于登录，昵称可重名。
 - 密码用 Node 内置 `scrypt`（N=16384, r=8, p=1，随机 16 字节盐）哈希后保存，接口从不返回哈希；登录失败按用户名限流（5 次失败锁 60 秒）。
 - 登录成功签发一个随机设备 token，存在各浏览器的 `localStorage`（`dsh.multiuser-collab.identity.v1`，含 `userId` 与 `token`）；同一账号可以在多个浏览器登录，退出登录只吊销当前设备的 token。
-- Host 端状态默认写到 `$DSH_HOME/multiuser-collab/state.json`（写入时权限 `0600`），可通过插件行 `config.stateFile` 覆盖。
+- Host 端数据存在 SQLite 数据库 `$DSH_HOME/multiuser-collab/state.sqlite`（WAL 模式，写入后权限 `0600`），可用 `config.databaseFile` 覆盖。
+- 从旧 JSON 版本升级时，首次启动会把 `state.json` 导入 SQLite，并把原文件改名为 `state.json.migrated-<时间戳>` 备份；`config.stateFile` 仍可用于指定这个旧 JSON 的位置。
 - 旧版本创建的“浏览器身份”没有账号密码：仍可用原 token 继续使用，在身份弹窗里点“设置账号密码”后即可在其他浏览器登录。
 - 插件不改变实例认证：所有浏览器仍然以 owner Peer 访问实例；账号只决定“你是谁”，账号密码不能限制成员能做什么。密码会以明文经过网络，**建议给实例配上 HTTPS 后再依赖密码**。
 - 在线状态只在 Host 内存中维护（约 75 秒窗口），不落盘。
@@ -60,12 +61,14 @@
 - id: multiuser-collab
   name: '@local/dsh-multiuser-collab'
   config:
-    stateFile: /path/to/state.json   # 可选，默认 $DSH_HOME/multiuser-collab/state.json
+    databaseFile: /path/to/state.sqlite   # 可选，默认 $DSH_HOME/multiuser-collab/state.sqlite
+    stateFile: /path/to/legacy-state.json # 可选，仅用于把旧 JSON 导入 SQLite
 ```
 
 ## 结构
 
-- `index.js` — Host 半：身份注册、会话创建者/参与者、claim 匹配、`/multiuser-collab/rpc` 路由、状态文件持久化。
+- `index.js` — Host 半：身份注册/登录、会话创建者/参与者、claim 匹配、`/multiuser-collab/rpc` 路由。
+- `store.js` — SQLite 持久化：建表、加载、事务同步、旧 JSON 导入。
 - `client.js` — 浏览器半：身份对话框、Hero/输入框身份条、头部参与者栈、侧栏创建者标记、消息作者行。
 - `locale/{zh,en}.json` — Plugin Manager 的标题/描述。
 - `icon.svg` — 插件图标（三个头像 + 对话气泡）。

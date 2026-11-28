@@ -16,7 +16,9 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 
-/** Account layer: unique usernames, scrypt password hashes, and per-device session tokens. */
+import { openStore } from './store.js'
+
+/** Account layer: unique usernames, scrypt password hashes, and per-device login tokens. */
 
 /** Host services the bundle cannot work without. */
 export const inject = ['webServer']
@@ -87,6 +89,17 @@ function defaultStateFile() {
     ? process.env.DSH_HOME
     : join(homedir(), '.dsh')
   return join(home, 'multiuser-collab', 'state.json')
+}
+
+/**
+ * Resolve the default SQLite database below the Harness home.
+ * @returns absolute path of the database file.
+ */
+function defaultDatabaseFile() {
+  const home = process.env.DSH_HOME !== undefined && process.env.DSH_HOME !== ''
+    ? process.env.DSH_HOME
+    : join(homedir(), '.dsh')
+  return join(home, 'multiuser-collab', 'state.sqlite')
 }
 
 /**
@@ -344,20 +357,54 @@ function messageText(content) {
  * @param config - Loader row config.
  */
 export function apply(ctx, config = {}) {
-  const stateFile = typeof config.stateFile === 'string' && config.stateFile !== ''
+  const logger = ctx.logger ?? console
+  const databaseFile = typeof config.databaseFile === 'string' && config.databaseFile !== ''
+    ? config.databaseFile
+    : defaultDatabaseFile()
+  const legacyStateFile = typeof config.stateFile === 'string' && config.stateFile !== ''
     ? config.stateFile
     : defaultStateFile()
-  const logger = ctx.logger ?? console
+
+  let store
+  try {
+    mkdirSync(dirname(databaseFile), { recursive: true })
+    store = openStore(databaseFile)
+  } catch (error) {
+    logger.warn?.(`[multiuser-collab] SQLite unavailable, falling back to JSON: ${String(error)}`)
+  }
 
   let state = emptyState()
-  try {
-    state = sanitizeState(JSON.parse(readFileSync(stateFile, 'utf8')))
-  } catch (error) {
-    if (error?.code !== 'ENOENT') {
-      logger.warn?.(`[multiuser-collab] state file unreadable, starting fresh: ${String(error)}`)
+  if (store !== undefined) {
+    state = sanitizeState(store.load())
+    if (store.isFresh()) {
       try {
-        renameSync(stateFile, `${stateFile}.invalid-${Date.now()}`)
-      } catch {}
+        const legacy = sanitizeState(JSON.parse(readFileSync(legacyStateFile, 'utf8')))
+        if (Object.keys(legacy.users).length > 0) {
+          state = legacy
+          store.save(state)
+          try {
+            renameSync(legacyStateFile, `${legacyStateFile}.migrated-${Date.now()}`)
+          } catch {}
+          logger.info?.(
+            `[multiuser-collab] imported ${Object.keys(legacy.users).length} identities from JSON into SQLite`,
+          )
+        }
+      } catch (error) {
+        if (error?.code !== 'ENOENT') {
+          logger.warn?.(`[multiuser-collab] legacy JSON import failed: ${String(error)}`)
+        }
+      }
+    }
+  } else {
+    try {
+      state = sanitizeState(JSON.parse(readFileSync(legacyStateFile, 'utf8')))
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        logger.warn?.(`[multiuser-collab] state file unreadable, starting fresh: ${String(error)}`)
+        try {
+          renameSync(legacyStateFile, `${legacyStateFile}.invalid-${Date.now()}`)
+        } catch {}
+      }
     }
   }
 
@@ -372,13 +419,22 @@ export function apply(ctx, config = {}) {
 
   const saveNow = () => {
     dirty = false
+    if (store !== undefined) {
+      try {
+        store.save(state)
+      } catch (error) {
+        logger.warn?.(`[multiuser-collab] SQLite write failed: ${String(error)}`)
+        dirty = true
+      }
+      return
+    }
     try {
-      mkdirSync(dirname(stateFile), { recursive: true })
+      mkdirSync(dirname(legacyStateFile), { recursive: true })
       const body = JSON.stringify(state)
-      const temporary = `${stateFile}.${process.pid}.tmp`
+      const temporary = `${legacyStateFile}.${process.pid}.tmp`
       writeFileSync(temporary, body, { encoding: 'utf8', mode: 0o600 })
-      renameSync(temporary, stateFile)
-      chmodSync(stateFile, 0o600)
+      renameSync(temporary, legacyStateFile)
+      chmodSync(legacyStateFile, 0o600)
     } catch (error) {
       logger.warn?.(`[multiuser-collab] state write failed: ${String(error)}`)
       dirty = true
@@ -882,5 +938,6 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => {
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     if (dirty) saveNow()
+    store?.close()
   }, 'multiuser-collab: state flush')
 }
