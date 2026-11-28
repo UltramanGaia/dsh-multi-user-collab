@@ -53,7 +53,7 @@ window.__ModuleLoader__.load({
 .dsh-muc-author { align-self:flex-end; display:inline-flex; align-items:center; gap:6px; max-width:100%; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:16px; margin-bottom:2px; }
 .dsh-muc-author-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dsh-muc-scrim { position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:24px; background:rgb(0 0 0 / 38%); }
-.dsh-muc-modal { width:min(400px, 100%); max-height:calc(100vh - 48px); overflow:auto; background:var(--dsw-alias-bg-overlay); border:1px solid var(--dsw-alias-border-l1); border-radius:14px; padding:20px; color:var(--dsw-alias-label-primary); box-shadow:0 18px 48px rgb(0 0 0 / 22%); display:flex; flex-direction:column; gap:14px; }
+.dsh-muc-modal { width:min(400px, 100%); max-height:calc(100vh - 48px); overflow:auto; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--dsw-alias-border-l1); border-radius:14px; padding:20px; color:var(--dsw-alias-label-primary); box-shadow:0 18px 48px rgb(0 0 0 / 22%); display:flex; flex-direction:column; gap:14px; }
 .dsh-muc-title { font-size:16px; font-weight:600; margin:0; }
 .dsh-muc-hint { margin:0; font-size:13px; line-height:1.5; color:var(--dsw-alias-label-secondary); }
 .dsh-muc-field { display:flex; flex-direction:column; gap:6px; }
@@ -68,7 +68,7 @@ window.__ModuleLoader__.load({
 .dsh-muc-color[aria-pressed="true"] { border-color:var(--dsw-alias-label-primary); }
 .dsh-muc-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:2px; }
 .dsh-muc-button { height:32px; padding:0 14px; border-radius:8px; border:1px solid var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; cursor:pointer; }
-.dsh-muc-button.primary { background:var(--dsw-alias-brand-primary); border-color:var(--dsw-alias-brand-primary); color:#fff; }
+.dsh-muc-button.primary { background:var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary)); border-color:transparent; color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); }
 .dsh-muc-button.danger { color:var(--dsw-alias-state-error-primary); border-color:var(--dsw-alias-state-error-primary); background:transparent; }
 .dsh-muc-button.danger:hover { background:var(--dsw-alias-bg-layer-2); }
 .dsh-muc-button:disabled { opacity:.55; cursor:default; }
