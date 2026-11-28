@@ -41,15 +41,13 @@ window.__ModuleLoader__.load({
 .dsh-muc-stack-button { border:0; background:none; margin:0; cursor:pointer; font:inherit; color:inherit; padding:2px 4px 2px 4px; border-radius:8px; }
 .dsh-muc-stack-button:hover { background:var(--dsw-alias-bg-layer-2); }
 .dsh-muc-more { font-size:11px; color:var(--dsw-alias-label-secondary); margin-left:3px; }
-.dsh-muc-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 2px 0; min-height:22px; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.dsh-muc-bar { display:flex; align-items:center; justify-content:flex-start; gap:8px; padding:2px 2px 0; min-height:22px; font-size:12px; color:var(--dsw-alias-label-secondary); }
 .dsh-muc-bar-id { display:inline-flex; align-items:center; gap:6px; background:none; border:0; padding:0; color:inherit; font:inherit; cursor:pointer; border-radius:6px; }
 .dsh-muc-bar-id:hover { color:var(--dsw-alias-label-primary); }
 .dsh-muc-chip { display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 8px 0 4px; border-radius:999px; border:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
 .dsh-muc-chip:hover { color:var(--dsw-alias-label-primary); border-color:var(--dsw-alias-border-l2); }
 .dsh-muc-chip-label { max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dsh-muc-hero-chip { display:inline-flex; align-items:center; }
-.dsh-muc-bar-meta { display:inline-flex; align-items:center; gap:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.dsh-muc-dot { width:5px; height:5px; border-radius:50%; background:var(--dsw-alias-state-success-primary); display:inline-block; margin-right:4px; }
 .dsh-muc-author { align-self:flex-end; display:inline-flex; align-items:center; gap:6px; max-width:100%; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:16px; margin-bottom:2px; }
 .dsh-muc-author-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dsh-muc-scrim { position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:24px; background:rgb(0 0 0 / 38%); }
@@ -87,7 +85,6 @@ window.__ModuleLoader__.load({
 .dsh-muc-member-tag { font-size:11px; color:var(--dsw-alias-label-secondary); border:1px solid var(--dsw-alias-border-l1); border-radius:999px; padding:0 6px; line-height:16px; white-space:nowrap; }
 .dsh-muc-member-state { font-size:11px; color:var(--dsw-alias-state-success-primary); white-space:nowrap; }
 .dsh-muc-member-state.offline { color:var(--dsw-alias-label-secondary); opacity:.75; }
-.dsh-muc-typing { display:inline-flex; align-items:center; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dsh-muc-typing-dot { width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-brand-primary); display:inline-block; margin-right:5px; flex:none; animation:dsh-muc-pulse 1.2s ease-in-out infinite; }
 @keyframes dsh-muc-pulse { 0%,100%{opacity:.35} 50%{opacity:1} }
 `
@@ -137,9 +134,6 @@ window.__ModuleLoader__.load({
       'error.weakPassword': '密码至少需要 8 位。',
       'error.badCredentials': '用户名或密码不正确。',
       'error.rateLimited': '尝试次数过多，请稍后再试。',
-      'bar.online': '在线 {count}',
-      'bar.collaborators': '本会话 {count} 人',
-      'bar.typing': '{names} 正在输入…',
       'members.title': '会话成员',
       'members.open': '查看会话成员',
       'members.close': '关闭',
@@ -201,9 +195,6 @@ window.__ModuleLoader__.load({
       'error.weakPassword': 'Passwords need at least 8 characters.',
       'error.badCredentials': 'Wrong username or password.',
       'error.rateLimited': 'Too many attempts. Try again later.',
-      'bar.online': '{count} online',
-      'bar.collaborators': '{count} in this session',
-      'bar.typing': '{names} typing…',
       'members.title': 'Session members',
       'members.open': 'View session members',
       'members.close': 'Close',
@@ -568,43 +559,16 @@ window.__ModuleLoader__.load({
       useCollabSession(sessionId, useInput)
 
       if (snap.status === 'boot' && snap.me === null) return null
-      const record = sessionId === undefined ? undefined : snap.sessions[sessionId]
-      const collaborators = record === undefined
-        ? 0
-        : new Set([record.creatorId, ...(record.participantIds ?? [])].filter(id => id !== null && id !== undefined)).size
-      const typingNames = (snap.typing ?? [])
-        .filter(id => id !== snap.me?.id)
-        .map(id => userById(snap, id)?.username)
-        .filter(name => typeof name === 'string')
-      const typingLabel = typingNames.length === 0
-        ? undefined
-        : t('bar.typing', { names: typingNames.slice(0, 2).join(', ') })
-
       return h(
         'div',
         { className: 'dsh-muc-bar', 'data-collab-bar': '' },
         h(IdentityChip, {
           me: snap.me,
-          label: snap.me === null ? t('bar.join') : t('bar.as', { name: snap.me.username }),
+          label: snap.me === null ? t('bar.join') : snap.me.username,
           onOpen: () => store.set({ editorOpen: true }),
           t,
           compact: false,
         }),
-        h(
-          'span',
-          { className: 'dsh-muc-bar-meta' },
-          typingLabel !== undefined
-            ? h('span', { className: 'dsh-muc-typing' }, h('span', { className: 'dsh-muc-typing-dot' }), typingLabel)
-            : collaborators > 0
-              ? h('span', null, t('bar.collaborators', { count: collaborators }))
-              : null,
-          h(
-            'span',
-            { title: snap.lastError === undefined ? undefined : t('window.offline') },
-            snap.onlineCount > 0 ? h('span', { className: 'dsh-muc-dot' }) : null,
-            t('bar.online', { count: snap.onlineCount }),
-          ),
-        ),
       )
     }
 
