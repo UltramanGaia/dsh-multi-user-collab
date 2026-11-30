@@ -328,5 +328,54 @@ DSH 日志: user/message ──▶ session/event ──────┘
 ## 12. 参考
 
 - `README.md`：面向使用者的行为说明与限制
+- `docs/industry-practices.md`：业界多用户共享 agent 的实践调研（2026-11），§6 有与本设计的逐条对照
 - `index.js` / `store.js` / `client.js`：实现
 - `.review/contact.html`：README 截图审视页
+
+## 13. v0.5：账号成为第二凭据（已实现）
+
+### 决策
+
+保留 DSH 的访问令牌，不替换、不禁用；账号密码作为**第二套准入凭据**注册到 DSH 的凭据链上。两者都能把浏览器送进同一个实例，令牌优先。
+
+| 项 | 决定 | 理由 |
+|---|---|---|
+| 凭据位置 | `ctx.connection.authentication.register()` | DSH 唯一受支持的认证接缝；插件拿不到进程 token，也无法铸造 token |
+| 与令牌的关系 | 令牌 provider 先注册先匹配；账号 provider 只在前者返回 `undefined` 时命中 | 零改动保留令牌、`/connect`、扫码配对与启动 URL |
+| Peer | 账号请求共用一个 owner Peer（`createPeer({principal:{kind:'owner'}})`） | 与令牌插件的浏览器 Peer 同构；账号不改变权限模型 |
+| 门禁 | `webserver/request` 拦截 `/` 与 `/index.html`；`?token=`、`?login=qr` 直接放行；其余请求先 `connection.admit()` 探测，只有 401 才渲染账号页 | `/` 已被 remote-connection 精确占用，不能重复注册路由；403/503 必须保留 DSH 自己的语义 |
+| 页面 | `/multiuser-collab/login`（匿名，GET 页面 + POST 登录） | 页面必须在准入之前可达；也是 `?invite=` 链接的落地页 |
+| 表单端点 | `POST /multiuser-collab/register`、`POST /multiuser-collab/logout`（均匿名） | 注册/登出在“还没有账号”时也必须可用 |
+| 凭据形态 | `HttpOnly; SameSite=Lax` cookie `dsh-collab-session`，服务端只存 SHA-256 | 页面不接触凭据；Lax 让外链首访仍带 cookie（令牌是 Strict） |
+| 有效期 | 默认 30 天绝对有效，`sessionMaxAgeDays` 可调；签发时清理过期会话 | 与令牌 cookie 对齐 |
+| 注册 | 默认 `registration: open`：任何能访问端口的人都能建号并登录。`registration: invite` 时首个账号用终端打印的首次设置码，之后凭一次性邀请码（7 天，最多 200 个） | 账号是准入与识别而非权限分级；开放注册的边界是网络暴露面，收紧时切换为 invite |
+| 登出 | 删会话行 + 过期账号 cookie + 过期本浏览器的 `dsh-auth-*` cookie | 让“退出登录”真的退出，而不只是丢掉账号身份 |
+| 身份解析 | RPC 按 cookie 解析；401 = “没有账号身份”，准入失败由门禁处理 | 区分“进不来”与“进来了但没登录协作账号” |
+
+### 已知坑
+
+- **表单 Origin**：Chromium 在文档 `referrer-policy: no-referrer` 下把表单 POST 的 `Origin` 序列化成 `null`，会被 DSH 的信任栅栏判 403。页面因此使用 `same-origin`（响应头与 meta 一致）。
+- **注册节流**：注册尝试按来源地址计数；`invite` 模式下邀请码错误也计数，避免把邀请码当口令爆破。用户名枚举仍然存在（`username-taken`）。
+- **策略下发**：状态快照与 401 `no-account` 响应都带 `registrationOpen`，否则只持令牌的浏览器看不到该标志，会继续显示邀请码输入框。
+- **令牌不可吊销**：登出只清浏览器 cookie；进程 token 存活到 Host 重启。
+- **多入口**：令牌 URL、`/connect`、扫码配对、账号密码四扇门并存；认证强度取最弱的一扇。
+- **跨站导航**：DSH 的信任栅栏对 `Sec-Fetch-Site: cross-site` 一律 403（包括匿名页面），所以从聊天软件点开邀请链接会被拦。邀请码可以手输，链接需要粘贴；这是既有策略，插件不绕过。
+
+### 成员目录与按人筛选（v0.6）
+
+| 项 | 决定 |
+|---|---|
+| 入口 | 侧栏底部 `sidebar.footer.action`（与 Settings 同排）+ 会话成员面板里的「成员」按钮 |
+| 目录内容 | 所有账号，按在线优先、用户名排序；每人是「创建 N · 参与 M」，展开列出会话标题（取自 `ctx.sessions.list.byId[id].displayTitle`），点击用 `ctx.uiWorkspace.openSession` 打开 |
+| 筛选 | 目录里按人切「创建 / 参与」，结果写进 store 的 `sessionFilter` |
+| 生效方式 | 侧栏是单个 single slot（外部只读），因此不改它的渲染：给不匹配的 `[data-row-key="session:<id>"]` 行加 `data-muc-hidden`，用一行 CSS 隐藏；`MutationObserver` 监听列表区重渲染后重标 |
+| 清除 | 目录里的筛选条「清除筛选」；侧栏按钮显示该成员名字 + 一个活动点 |
+| 退化 | 若 `data-row-key` 或列表容器改名，筛选静默失效（行不隐藏），不影响其他功能 |
+
+### 未做（留待后续）
+
+- 按账号创建独立 Peer（可用于真实作者归属）。
+- 角色与按账号的权限（DSH 的 `Principal` 目前只有 `owner`）。
+- 删号、改名、找回密码、全设备下线界面。
+- 未归属会话的归属补录（筛选时它们不可见）。
+- 会话列表/管理页（当前邀请只能在身份 chip 里生成）。

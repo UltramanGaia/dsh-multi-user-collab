@@ -1,12 +1,14 @@
 /**
  * Browser half of the multi-user collaboration bundle.
  *
- * Every browser joins the shared instance with a nickname and an avatar kept in
- * localStorage and on the Host. The Client renders the join/edit dialog, the
- * "chatting as" strip under the composer, the creator and participant stack in
- * the Session header, a creator mark on idle Session rows, and the author line
- * above each attributed user message. Attribution itself is computed on the
- * Host; this half only submits a claim when a draft leaves the composer.
+ * The account credential is an HttpOnly cookie, so this half never reads or
+ * stores one: every request is authenticated by the browser, and a 401 only
+ * means "no collaboration account is signed in". The Client renders the
+ * sign-in/edit dialog, the "chatting as" strip under the composer, the creator
+ * and participant stack in the Session header, a creator mark on idle Session
+ * rows, and the author line above each attributed user message. Attribution is
+ * computed on the Host; this half only submits a claim when a draft leaves the
+ * composer.
  *
  * @module @local/dsh-multiuser-collab/client
  */
@@ -20,7 +22,6 @@ window.__ModuleLoader__.load({
     /** Locale namespace owned by this bundle. */
     const NS = 'multiuser-collab'
     /** localStorage key holding `{ userId, token }`. */
-    const STORAGE_KEY = 'dsh.multiuser-collab.identity.v1'
     /** Host RPC endpoint. */
     const RPC_URL = '/multiuser-collab/rpc'
 
@@ -79,6 +80,7 @@ window.__ModuleLoader__.load({
 .dsh-muc-tabs { display:flex; gap:6px; border-bottom:1px solid var(--dsw-alias-border-l1); padding-bottom:6px; }
 .dsh-muc-tab { flex:1; height:30px; border-radius:8px; border:1px solid transparent; background:none; color:var(--dsw-alias-label-secondary); font:inherit; font-size:13px; cursor:pointer; }
 .dsh-muc-tab[aria-selected="true"] { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); border-color:var(--dsw-alias-border-l1); }
+.dsh-muc-invite { display:flex; flex-direction:column; gap:8px; }
 .dsh-muc-account-box { display:flex; flex-direction:column; gap:8px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; padding:10px; }
 .dsh-muc-account-line { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--dsw-alias-label-secondary); }
 .dsh-muc-account-line strong { color:var(--dsw-alias-label-primary); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -92,6 +94,35 @@ window.__ModuleLoader__.load({
 .dsh-muc-member-state.offline { color:var(--dsw-alias-label-secondary); opacity:.75; }
 .dsh-muc-typing-dot { width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-brand-primary); display:inline-block; margin-right:5px; flex:none; animation:dsh-muc-pulse 1.2s ease-in-out infinite; }
 @keyframes dsh-muc-pulse { 0%,100%{opacity:.35} 50%{opacity:1} }
+/* Sidebar person filter: rows the plugin hides. The attribute is the whole
+   contract with the row markup, so nothing else needs to match. */
+[data-muc-hidden] { display:none !important; }
+.dsh-muc-dir { width:min(520px, 100%); }
+.dsh-muc-dir-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.dsh-muc-dir-sub { font-size:12px; color:var(--dsw-alias-label-secondary); margin:2px 0 0; }
+.dsh-muc-filterbar { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:var(--dsw-alias-bg-layer-1); border:1px solid var(--dsw-alias-border-l1); font-size:12px; }
+.dsh-muc-filterbar-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsh-muc-dir-list { display:flex; flex-direction:column; gap:2px; max-height:min(420px, 60vh); overflow:auto; margin:0 -4px; padding:0 4px; }
+.dsh-muc-dir-row { display:flex; flex-direction:column; gap:6px; padding:8px 6px; border-radius:10px; }
+.dsh-muc-dir-row:hover { background:var(--dsw-alias-bg-layer-1); }
+.dsh-muc-dir-line { display:flex; align-items:center; gap:10px; min-width:0; }
+.dsh-muc-dir-name { display:flex; align-items:center; gap:6px; min-width:0; flex:1; font-size:13px; }
+.dsh-muc-dir-name span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsh-muc-dir-counts { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.dsh-muc-dir-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.dsh-muc-mini { min-height:26px; padding:0 9px; border-radius:7px; border:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-secondary); font:inherit; font-size:11px; cursor:pointer; white-space:nowrap; }
+.dsh-muc-mini:hover { color:var(--dsw-alias-label-primary); border-color:var(--dsw-alias-border-l2); }
+.dsh-muc-mini.active { color:var(--dsw-alias-brand-primary); border-color:var(--dsw-alias-brand-primary); }
+.dsh-muc-dir-sessions { display:flex; flex-direction:column; gap:2px; padding:2px 0 4px 26px; }
+.dsh-muc-dir-session { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:5px 6px; border:0; border-radius:7px; background:none; color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; cursor:pointer; }
+.dsh-muc-dir-session:hover { color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-layer-1); }
+.dsh-muc-dir-session-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsh-muc-dir-session-tag { font-size:10px; opacity:.7; white-space:nowrap; }
+.dsh-muc-foot-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 8px; border:0; border-radius:8px; background:none; color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; cursor:pointer; }
+.dsh-muc-foot-btn:hover { color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-layer-1); }
+.dsh-muc-foot-btn.active { color:var(--dsw-alias-brand-primary); }
+.dsh-muc-foot-label { max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsh-muc-foot-dot { width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-brand-primary); flex:none; }
 `
 
     const zh = {
@@ -114,7 +145,7 @@ window.__ModuleLoader__.load({
       'bar.join': '未登录，点击登录',
       'auth.loginTitle': '登录协作空间',
       'auth.registerTitle': '注册协作账号',
-      'auth.hint': '账号只决定“你是谁”；实例访问仍由 DSH 的访问令牌控制。',
+      'auth.hint': '账号是进入这个实例的第二种方式；已经打开访问令牌链接的浏览器不需要登录也能使用。',
       'auth.loginTab': '登录',
       'auth.registerTab': '注册',
       'auth.username': '用户名',
@@ -124,6 +155,10 @@ window.__ModuleLoader__.load({
       'auth.login': '登录',
       'auth.register': '注册',
       'auth.busy': '请稍候…',
+      'auth.code': '邀请码',
+      'auth.codePlaceholder': '向管理员索取邀请码',
+      'auth.firstSetup': '首次使用请打开 {path} 创建第一个账号。',
+      'auth.openHint': '注册即创建账号，无需邀请码。',
       'account.title': '账号与身份',
       'account.username': '用户名：{username}',
       'account.change': '修改密码',
@@ -132,6 +167,12 @@ window.__ModuleLoader__.load({
       'account.newPassword': '新密码',
       'account.save': '保存',
       'account.saved': '已保存。',
+      'account.invite': '邀请同事',
+      'account.inviteCreating': '生成中…',
+      'account.inviteHint': '邀请码 {code}（一次性，7 天有效）。对方打开 {path} 填入即可：',
+      'account.inviteCopy': '复制链接',
+      'account.inviteCopied': '已复制。',
+      'account.inviteLinkHint': '也可以直接发链接；从聊天软件点开若被浏览器拦截，复制链接粘贴到地址栏即可。',
       'account.logout': '退出登录',
       'account.logoutConfirm': '确认退出？',
       'error.usernameTaken': '这个用户名已被使用。',
@@ -139,6 +180,9 @@ window.__ModuleLoader__.load({
       'error.weakPassword': '密码至少需要 8 位。',
       'error.badCredentials': '用户名或密码不正确。',
       'error.rateLimited': '尝试次数过多，请稍后再试。',
+      'error.inviteInvalid': '邀请码无效或已过期。',
+      'error.setupInvalid': '首次设置码不正确。',
+      'error.noAccount': '还没有登录协作账号。',
       'members.title': '会话成员',
       'members.open': '查看会话成员',
       'members.close': '关闭',
@@ -153,6 +197,24 @@ window.__ModuleLoader__.load({
       'presence.online': '在线',
       'sidebar.creator': '创建者：{name}',
       'window.offline': '协作状态不可用',
+      'dir.title': '成员',
+      'dir.open': '查看成员目录',
+      'dir.subtitle': '{total} 位成员 · {online} 人在线',
+      'dir.created': '创建 {count}',
+      'dir.joined': '参与 {count}',
+      'dir.showCreated': '只看 TA 创建的',
+      'dir.showJoined': '只看 TA 参与的',
+      'dir.sessions': '会话',
+      'dir.noSessions': '还没有记录到归属的会话。',
+      'dir.filtering': '正在只看 {name} 的会话',
+      'dir.filterCreated': 'TA 创建的',
+      'dir.filterJoined': 'TA 参与的',
+      'dir.clear': '清除筛选',
+      'dir.hint': '筛选只作用于已记录归属的会话；点会话可打开。',
+      'dir.close': '关闭',
+      'dir.you': '我',
+      'dir.online': '在线',
+      'dir.offline': '离线',
     }
 
     const en = {
@@ -175,7 +237,7 @@ window.__ModuleLoader__.load({
       'bar.join': 'Sign in to the shared workspace',
       'auth.loginTitle': 'Sign in to the shared workspace',
       'auth.registerTitle': 'Create a collaboration account',
-      'auth.hint': 'An account decides who you are; access to this instance is still controlled by the DSH access token.',
+      'auth.hint': 'An account is the second way into this instance; a browser opened with the access-token link needs no sign-in.',
       'auth.loginTab': 'Sign in',
       'auth.registerTab': 'Register',
       'auth.username': 'Username',
@@ -185,6 +247,10 @@ window.__ModuleLoader__.load({
       'auth.login': 'Sign in',
       'auth.register': 'Create account',
       'auth.busy': 'Working…',
+      'auth.code': 'Invite code',
+      'auth.codePlaceholder': 'Ask an admin for an invite code',
+      'auth.firstSetup': 'First use? Open {path} to create the first account.',
+      'auth.openHint': 'Anyone who can reach this instance can create an account.',
       'account.title': 'Account and identity',
       'account.username': 'Username: {username}',
       'account.change': 'Change password',
@@ -193,6 +259,12 @@ window.__ModuleLoader__.load({
       'account.newPassword': 'New password',
       'account.save': 'Save',
       'account.saved': 'Saved.',
+      'account.invite': 'Invite a teammate',
+      'account.inviteCreating': 'Creating…',
+      'account.inviteHint': 'Invite code {code} (single use, valid for 7 days). The teammate opens {path} and enters it:',
+      'account.inviteCopy': 'Copy link',
+      'account.inviteCopied': 'Copied.',
+      'account.inviteLinkHint': 'You can also send the link; if the browser blocks it when opened from a chat app, paste it into the address bar.',
       'account.logout': 'Sign out',
       'account.logoutConfirm': 'Confirm sign out?',
       'error.usernameTaken': 'That username is already taken.',
@@ -200,6 +272,9 @@ window.__ModuleLoader__.load({
       'error.weakPassword': 'Passwords need at least 8 characters.',
       'error.badCredentials': 'Wrong username or password.',
       'error.rateLimited': 'Too many attempts. Try again later.',
+      'error.inviteInvalid': 'The invite code is invalid or expired.',
+      'error.setupInvalid': 'The setup code is incorrect.',
+      'error.noAccount': 'No collaboration account is signed in.',
       'members.title': 'Session members',
       'members.open': 'View session members',
       'members.close': 'Close',
@@ -214,6 +289,24 @@ window.__ModuleLoader__.load({
       'presence.online': 'Online',
       'sidebar.creator': 'Created by {name}',
       'window.offline': 'Collaboration state unavailable',
+      'dir.title': 'People',
+      'dir.open': 'Open the member directory',
+      'dir.subtitle': '{total} members · {online} online',
+      'dir.created': 'Created {count}',
+      'dir.joined': 'Joined {count}',
+      'dir.showCreated': 'Only sessions they created',
+      'dir.showJoined': 'Only sessions they joined',
+      'dir.sessions': 'Sessions',
+      'dir.noSessions': 'No attributed Session yet.',
+      'dir.filtering': 'Showing only {name}’s sessions',
+      'dir.filterCreated': 'created by them',
+      'dir.filterJoined': 'joined by them',
+      'dir.clear': 'Clear filter',
+      'dir.hint': 'The filter covers attributed Sessions; open one from the list.',
+      'dir.close': 'Close',
+      'dir.you': 'you',
+      'dir.online': 'Online',
+      'dir.offline': 'Offline',
     }
 
     /* ------------------------------------------------------------------ */
@@ -229,9 +322,12 @@ window.__ModuleLoader__.load({
       authors: {},
       typing: [],
       onlineCount: 0,
+      registrationOpen: false,
       sessionId: undefined,
       editorOpen: false,
       membersOpen: null,
+      directoryOpen: false,
+      sessionFilter: null,
       dismissed: false,
       lastError: undefined,
     }
@@ -269,37 +365,17 @@ window.__ModuleLoader__.load({
     /* Identity and RPC                                                    */
     /* ------------------------------------------------------------------ */
 
-    function readIdentity() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        if (raw === null) return null
-        const parsed = JSON.parse(raw)
-        if (typeof parsed?.userId !== 'string' || typeof parsed?.token !== 'string') return null
-        return parsed
-      } catch {
-        return null
-      }
-    }
-
-    function writeIdentity(identity) {
-      try {
-        if (identity === null) localStorage.removeItem(STORAGE_KEY)
-        else localStorage.setItem(STORAGE_KEY, JSON.stringify(identity))
-      } catch {}
-    }
-
-    async function rpc(op, payload, token) {
-      const identity = readIdentity()
-      const body = JSON.stringify({
-        op,
-        payload: payload ?? {},
-        ...(typeof token === 'string' ? { token } : identity === null ? {} : { token: identity.token }),
-      })
+    /**
+     * The account identity is an HttpOnly cookie the Host sets; the page never
+     * reads or stores a credential. A 401 here means "no account signed in",
+     * which is different from "not admitted to the instance".
+     */
+    async function rpc(op, payload) {
       const response = await fetch(RPC_URL, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body,
+        body: JSON.stringify({ op, payload: payload ?? {} }),
         cache: 'no-store',
       })
       let data = null
@@ -310,6 +386,7 @@ window.__ModuleLoader__.load({
         const error = new Error(typeof data?.error === 'string' ? data.error : `http-${response.status}`)
         error.status = response.status
         error.code = data?.error
+        error.registrationOpen = data?.registrationOpen === true
         throw error
       }
       return data
@@ -325,11 +402,6 @@ window.__ModuleLoader__.load({
       }
       refreshing = true
       try {
-        const identity = readIdentity()
-        if (identity === null) {
-          publish({ status: 'anonymous', me: null, users: [], sessions: {}, authors: {}, onlineCount: 0 })
-          return
-        }
         const sessionId = store.get().sessionId
         const data = await rpc('state', sessionId === undefined ? {} : { sessionId })
         publish({
@@ -340,12 +412,22 @@ window.__ModuleLoader__.load({
           authors: typeof data.authors === 'object' && data.authors !== null ? data.authors : {},
           typing: Array.isArray(data.typing) ? data.typing : [],
           onlineCount: Number.isFinite(data.onlineCount) ? data.onlineCount : 0,
+          registrationOpen: data.registrationOpen === true,
           lastError: undefined,
         })
       } catch (error) {
         if (error?.status === 401) {
-          writeIdentity(null)
-          publish({ status: 'anonymous', me: null, lastError: undefined })
+          publish({
+            status: 'anonymous',
+            me: null,
+            users: [],
+            sessions: {},
+            authors: {},
+            typing: [],
+            onlineCount: 0,
+            registrationOpen: error.registrationOpen === true,
+            lastError: undefined,
+          })
         } else {
           publish({ status: store.get().me === null ? 'offline' : 'ready', lastError: String(error?.message ?? error) })
         }
@@ -359,17 +441,22 @@ window.__ModuleLoader__.load({
     }
 
     function refreshSoon() {
+      // A browser with only the launch token has no account identity; polling
+      // would answer 401 forever and clutter the console.
+      if (store.get().status === 'anonymous') return
       void refresh()
       setTimeout(() => void refresh(), 1200)
       setTimeout(() => void refresh(), 3500)
     }
 
     function startPolling() {
-      const timer = setInterval(() => {
-        if (!document.hidden) void refresh()
-      }, 2500)
+      const tick = () => {
+        if (document.hidden || store.get().status === 'anonymous') return
+        void refresh()
+      }
+      const timer = setInterval(tick, 2500)
       const onVisibility = () => {
-        if (!document.hidden) void refresh()
+        if (!document.hidden) tick()
       }
       document.addEventListener('visibilitychange', onVisibility)
       return () => {
@@ -610,6 +697,9 @@ window.__ModuleLoader__.load({
       'weak-password': 'error.weakPassword',
       'bad-credentials': 'error.badCredentials',
       'too-many-attempts': 'error.rateLimited',
+      'invite-invalid': 'error.inviteInvalid',
+      'setup-invalid': 'error.setupInvalid',
+      'no-account': 'error.noAccount',
     }
 
     function IdentityDialog({ t }) {
@@ -630,6 +720,11 @@ window.__ModuleLoader__.load({
       const [accountForm, setAccountForm] = React.useState(null)
       const [currentPassword, setCurrentPassword] = React.useState('')
       const [newPassword, setNewPassword] = React.useState('')
+      const [code, setCode] = React.useState('')
+      const [inviteUrl, setInviteUrl] = React.useState(null)
+      const [inviteCode, setInviteCode] = React.useState('')
+      const [inviteBusy, setInviteBusy] = React.useState(false)
+      const [inviteCopied, setInviteCopied] = React.useState(false)
 
       React.useEffect(() => {
         if (!open) return
@@ -639,6 +734,13 @@ window.__ModuleLoader__.load({
         setAccountForm(null)
         setCurrentPassword('')
         setNewPassword('')
+        setInviteUrl(null)
+        setInviteCode('')
+        setInviteCopied(false)
+        if (me === null && code === '') {
+          const invited = new URLSearchParams(location.search).get('invite')
+          if (invited !== null && /^[A-Z2-9]{10}$/.test(invited)) setCode(invited)
+        }
         if (me !== null) {
           setAvatar(me.avatar)
           setColor(me.color)
@@ -676,8 +778,8 @@ window.__ModuleLoader__.load({
         setError(t(AUTH_ERROR_KEYS[err?.code] ?? fallback))
       }
 
+      // The cookie is set by the Host response; the page only refreshes state.
       const acceptSession = data => {
-        writeIdentity({ userId: data.user.id, token: data.token })
         publish({
           status: 'ready',
           me: data.user,
@@ -718,6 +820,7 @@ window.__ModuleLoader__.load({
             password,
             avatar,
             color,
+            code: code.trim().toUpperCase(),
           })
           acceptSession(data)
           await refresh()
@@ -752,6 +855,29 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const createInvite = async () => {
+        setInviteBusy(true)
+        setError('')
+        try {
+          const data = await rpc('createInvite')
+          setInviteUrl(typeof data?.url === 'string' ? data.url : null)
+          setInviteCode(typeof data?.code === 'string' ? data.code : '')
+        } catch (err) {
+          fail(err, 'editor.error')
+        } finally {
+          setInviteBusy(false)
+        }
+      }
+
+      const copyInvite = async () => {
+        if (inviteUrl === null) return
+        try {
+          await navigator.clipboard.writeText(inviteUrl)
+          setInviteCopied(true)
+          setTimeout(() => setInviteCopied(false), 2000)
+        } catch {}
+      }
+
       const logout = async () => {
         if (!confirmLeave) {
           setConfirmLeave(true)
@@ -762,21 +888,9 @@ window.__ModuleLoader__.load({
         try {
           await rpc('logout')
         } catch {}
-        writeIdentity(null)
-        publish({
-          status: 'anonymous',
-          me: null,
-          users: [],
-          sessions: {},
-          authors: {},
-          typing: [],
-          membersOpen: null,
-          editorOpen: false,
-          dismissed: true,
-          onlineCount: 0,
-        })
-        setBusy(false)
-        await refresh()
+        // The Host expired the account cookie and any launch-token cookie this
+        // browser carried; a reload lets the gate decide where we land.
+        location.assign('/')
       }
 
       const tabs = editing
@@ -834,6 +948,29 @@ window.__ModuleLoader__.load({
             if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
           },
         }),
+      )
+
+      const codeField = h(
+        'label',
+        { className: 'dsh-muc-field' },
+        h('span', { className: 'dsh-muc-label' }, t('auth.code')),
+        h('input', {
+          className: 'dsh-muc-input',
+          value: code,
+          maxLength: 32,
+          autoComplete: 'one-time-code',
+          placeholder: t('auth.codePlaceholder'),
+          onChange: event => setCode(event.target.value.toUpperCase()),
+          onKeyDown: event => {
+            if (event.key === 'Enter' && !event.nativeEvent?.isComposing) void submit()
+          },
+        }),
+      )
+
+      const firstSetupHint = h(
+        'p',
+        { className: 'dsh-muc-hint' },
+        t('auth.firstSetup', { path: '/multiuser-collab/login' }),
       )
 
       const avatarField = h(
@@ -902,6 +1039,37 @@ window.__ModuleLoader__.load({
                   t('account.change'),
                 )
               : null,
+            snap.registrationOpen === true ? null : h(
+              'div',
+              { className: 'dsh-muc-invite' },
+              inviteUrl === null
+                ? h('button', {
+                    type: 'button',
+                    className: 'dsh-muc-button',
+                    disabled: inviteBusy,
+                    onClick: () => void createInvite(),
+                  }, t(inviteBusy ? 'account.inviteCreating' : 'account.invite'))
+                : h(
+                    React.Fragment,
+                    null,
+                    h('p', { className: 'dsh-muc-hint' }, t('account.inviteHint', {
+                      code: inviteCode,
+                      path: '/multiuser-collab/login',
+                    })),
+                    h('input', {
+                      className: 'dsh-muc-input',
+                      readOnly: true,
+                      value: inviteUrl,
+                      onFocus: event => event.target.select(),
+                    }),
+                    h('button', {
+                      type: 'button',
+                      className: 'dsh-muc-button',
+                      onClick: () => void copyInvite(),
+                    }, t(inviteCopied ? 'account.inviteCopied' : 'account.inviteCopy')),
+                    h('p', { className: 'dsh-muc-hint' }, t('account.inviteLinkHint')),
+                  ),
+            ),
             accountForm === 'password'
               ? h(
                   React.Fragment,
@@ -970,6 +1138,10 @@ window.__ModuleLoader__.load({
                   null,
                   usernameField,
                   passwordField,
+                  snap.registrationOpen === true ? null : codeField,
+                  snap.registrationOpen === true
+                    ? h('p', { className: 'dsh-muc-hint' }, t('auth.openHint'))
+                    : firstSetupHint,
                   avatarField,
                   colorField,
                 ),
@@ -1079,8 +1251,343 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dsh-muc-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-muc-button',
+              onClick: () => store.set({ membersOpen: null, directoryOpen: true }),
+            }, t('dir.title')),
             h('button', { type: 'button', className: 'dsh-muc-button', onClick: close }, t('members.close')),
           ),
+        ),
+      )
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Session filter and member directory                                 */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Client services the directory borrows. Assigned once in `apply` so the
+     * components below stay plain functions with an explicit dependency.
+     */
+    let services = {}
+
+    /** Attribute the filter sets on a Session row it hides. */
+    const HIDDEN_ATTR = 'data-muc-hidden'
+
+    /**
+     * Read the session title the sidebar would show, falling back to the id.
+     * @param id - Session identity.
+     * @returns display title.
+     */
+    function sessionTitleOf(id) {
+      try {
+        const summary = services.sessions?.list?.getSnapshot?.()?.byId?.[id]
+        if (summary !== undefined && typeof summary.displayTitle === 'string' && summary.displayTitle !== '') {
+          return summary.displayTitle
+        }
+      } catch {}
+      return id.length > 14 ? `${id.slice(0, 10)}…` : id
+    }
+
+    /**
+     * Whether one Session belongs to the active filter.
+     * @param snap - collaboration snapshot.
+     * @param filter - active filter or null.
+     * @param id - Session identity.
+     * @returns whether the row stays visible.
+     */
+    function sessionVisible(snap, filter, id) {
+      if (filter === null || filter === undefined) return true
+      const record = snap.sessions[id]
+      // A Session the Host never attributed to anybody cannot be shown under a
+      // person, so an unknown record is hidden rather than guessed at.
+      if (record === undefined) return false
+      if (filter.mode === 'created') return record.creatorId === filter.userId
+      return record.participantIds.includes(filter.userId)
+    }
+
+    /**
+     * Mark every rendered Session row the active filter excludes.
+     *
+     * The sidebar owns its rows, so the plugin never re-renders them: it sets
+     * one attribute and a stylesheet hides those rows. Clearing the filter
+     * removes the attribute again.
+     */
+    function applySessionFilter() {
+      if (typeof document === 'undefined') return
+      const snap = store.get()
+      const filter = snap.sessionFilter
+      for (const row of document.querySelectorAll('[data-row-key^="session:"]')) {
+        const key = row.getAttribute('data-row-key') ?? ''
+        const id = key.slice('session:'.length)
+        const hide = !sessionVisible(snap, filter, id)
+        if (hide) {
+          if (!row.hasAttribute(HIDDEN_ATTR)) row.setAttribute(HIDDEN_ATTR, '')
+        } else if (row.hasAttribute(HIDDEN_ATTR)) {
+          row.removeAttribute(HIDDEN_ATTR)
+        }
+      }
+    }
+
+    /**
+     * Reapply the filter when the list re-renders (virtualization, expand, a
+     * new Session) and remove every mark when the plugin unloads.
+     * @returns disposer.
+     */
+    function watchSessionFilter() {
+      if (typeof MutationObserver === 'undefined') return () => {}
+      let queued = false
+      let observer
+      let bound
+      const run = () => {
+        // The browsing region is recreated on some transitions; rebind when it is.
+        const area = document.querySelector('[data-sidebar-list-area]') ?? document.body
+        if (area !== bound) {
+          observer?.disconnect()
+          observer = new MutationObserver(schedule)
+          observer.observe(area, { childList: true, subtree: true })
+          bound = area
+        }
+        applySessionFilter()
+      }
+      const schedule = () => {
+        if (queued) return
+        queued = true
+        requestAnimationFrame(() => {
+          queued = false
+          run()
+        })
+      }
+      observer = new MutationObserver(schedule)
+      bound = document.querySelector('[data-sidebar-list-area]') ?? document.body
+      observer.observe(bound, { childList: true, subtree: true })
+      applySessionFilter()
+      return () => {
+        observer?.disconnect()
+        for (const row of document.querySelectorAll(`[${HIDDEN_ATTR}]`)) row.removeAttribute(HIDDEN_ATTR)
+      }
+    }
+
+    /** One people glyph for the sidebar foot button. */
+    const ICON_PEOPLE = h(
+      'svg',
+      { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+      h('circle', { cx: 6, cy: 5.2, r: 2.4, stroke: 'currentColor', strokeWidth: 1.3 }),
+      h('path', { d: 'M1.9 12.9c.5-2.2 2.2-3.4 4.1-3.4s3.6 1.2 4.1 3.4', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
+      h('path', { d: 'M10.6 3.3a2.2 2.2 0 0 1 0 4.2M11.6 9.9c1.3.4 2.2 1.4 2.5 3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
+    )
+
+    /**
+     * Sidebar-foot entry: opens the member directory and shows whether a
+     * person filter is narrowing the Session list.
+     */
+    function SidebarMembersButton({ wide, t }) {
+      const snap = useCollab()
+      const active = snap.sessionFilter !== null && snap.sessionFilter !== undefined
+      const label = active ? t('dir.filtering', { name: userName(snap, snap.sessionFilter.userId) }) : t('dir.title')
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: `dsh-muc-foot-btn${active ? ' active' : ''}`,
+          title: label,
+          'aria-label': t('dir.open'),
+          onClick: () => store.set({ directoryOpen: true }),
+        },
+        ICON_PEOPLE,
+        wide
+          ? h('span', { className: 'dsh-muc-foot-label' }, active ? userName(snap, snap.sessionFilter.userId) : t('dir.title'))
+          : null,
+        active ? h('span', { className: 'dsh-muc-foot-dot' }) : null,
+      )
+    }
+
+    /**
+     * Resolve one user's display name.
+     * @param snap - collaboration snapshot.
+     * @param id - user identity.
+     * @returns username, or a neutral placeholder.
+     */
+    function userName(snap, id) {
+      const user = snap.users.find(candidate => candidate.id === id)
+      return user === undefined ? '—' : user.username
+    }
+
+    /**
+     * Per-member Session index: who exists, what they created, what they joined,
+     * and a shortcut that narrows the sidebar to one person.
+     */
+    function MemberDirectory({ t }) {
+      const snap = useCollab()
+      const open = snap.directoryOpen === true
+      const [expanded, setExpanded] = React.useState(null)
+
+      React.useEffect(() => {
+        if (!open) setExpanded(null)
+      }, [open])
+
+      React.useEffect(() => {
+        if (!open) return
+        const onKey = event => {
+          if (event.key === 'Escape') store.set({ directoryOpen: false })
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+      }, [open])
+
+      if (!open) return null
+
+      const filter = snap.sessionFilter
+      const created = new Map()
+      const joined = new Map()
+      for (const [id, record] of Object.entries(snap.sessions)) {
+        if (record.creatorId !== null) {
+          const list = created.get(record.creatorId) ?? []
+          list.push(id)
+          created.set(record.creatorId, list)
+        }
+        for (const userId of record.participantIds) {
+          const list = joined.get(userId) ?? []
+          list.push(id)
+          joined.set(userId, list)
+        }
+      }
+      const order = id => snap.sessions[id]?.updatedAt ?? 0
+      const rows = snap.users
+        .map(user => ({
+          user,
+          createdIds: (created.get(user.id) ?? []).sort((left, right) => order(right) - order(left)),
+          joinedIds: (joined.get(user.id) ?? []).sort((left, right) => order(right) - order(left)),
+        }))
+        .sort((left, right) => {
+          if (left.user.online !== right.user.online) return left.user.online ? -1 : 1
+          return left.user.username.localeCompare(right.user.username)
+        })
+
+      const apply = (userId, mode) => {
+        store.set({ sessionFilter: { userId, mode }, directoryOpen: false })
+      }
+
+      const filterUser = filter === null || filter === undefined ? null : userName(snap, filter.userId)
+
+      return h(
+        'div',
+        {
+          className: 'dsh-muc-scrim',
+          role: 'presentation',
+          onMouseDown: event => { if (event.target === event.currentTarget) store.set({ directoryOpen: false }) },
+        },
+        h(
+          'div',
+          { className: 'dsh-muc-modal dsh-muc-dir', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('dir.title') },
+          h(
+            'div',
+            { className: 'dsh-muc-dir-head' },
+            h(
+              'div',
+              null,
+              h('h2', { className: 'dsh-muc-title' }, t('dir.title')),
+              h('p', { className: 'dsh-muc-dir-sub' }, t('dir.subtitle', {
+                total: snap.users.length,
+                online: snap.onlineCount ?? snap.users.filter(user => user.online).length,
+              })),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'dsh-muc-mini',
+              onClick: () => store.set({ directoryOpen: false }),
+            }, t('dir.close')),
+          ),
+          filter === null || filter === undefined
+            ? null
+            : h(
+                'div',
+                { className: 'dsh-muc-filterbar' },
+                h('span', { className: 'dsh-muc-filterbar-text' }, `${t('dir.filtering', { name: filterUser })} · ${t(filter.mode === 'created' ? 'dir.filterCreated' : 'dir.filterJoined')}`),
+                h('button', {
+                  type: 'button',
+                  className: 'dsh-muc-mini',
+                  onClick: () => store.set({ sessionFilter: null }),
+                }, t('dir.clear')),
+              ),
+          h(
+            'div',
+            { className: 'dsh-muc-dir-list' },
+            rows.length === 0
+              ? h('p', { className: 'dsh-muc-hint' }, t('members.empty'))
+              : rows.map(({ user, createdIds, joinedIds }) => {
+                  const expandedHere = expanded === user.id
+                  const all = [...new Set([...createdIds, ...joinedIds])]
+                  return h(
+                    'div',
+                    { className: 'dsh-muc-dir-row', key: user.id },
+                    h(
+                      'div',
+                      { className: 'dsh-muc-dir-line' },
+                      h(Avatar, { user, size: 26 }),
+                      h(
+                        'div',
+                        { className: 'dsh-muc-dir-name' },
+                        h('span', null, user.username),
+                        user.id === snap.me?.id ? h('span', { className: 'dsh-muc-member-you' }, t('dir.you')) : null,
+                        h('span', { className: `dsh-muc-member-state${user.online ? '' : ' offline'}` },
+                          user.online ? t('dir.online') : t('dir.offline')),
+                      ),
+                      h('span', { className: 'dsh-muc-dir-counts' },
+                        `${t('dir.created', { count: createdIds.length })} · ${t('dir.joined', { count: joinedIds.length })}`),
+                    ),
+                    h(
+                      'div',
+                      { className: 'dsh-muc-dir-actions' },
+                      h('button', {
+                        type: 'button',
+                        className: `dsh-muc-mini${filter?.userId === user.id && filter?.mode === 'created' ? ' active' : ''}`,
+                        onClick: () => apply(user.id, 'created'),
+                      }, t('dir.showCreated')),
+                      h('button', {
+                        type: 'button',
+                        className: `dsh-muc-mini${filter?.userId === user.id && filter?.mode === 'joined' ? ' active' : ''}`,
+                        onClick: () => apply(user.id, 'joined'),
+                      }, t('dir.showJoined')),
+                      all.length === 0
+                        ? null
+                        : h('button', {
+                            type: 'button',
+                            className: 'dsh-muc-mini',
+                            'aria-expanded': expandedHere,
+                            onClick: () => setExpanded(expandedHere ? null : user.id),
+                          }, `${t('dir.sessions')} ${all.length}`),
+                    ),
+                    expandedHere
+                      ? h(
+                          'div',
+                          { className: 'dsh-muc-dir-sessions' },
+                          all.length === 0
+                            ? h('p', { className: 'dsh-muc-hint' }, t('dir.noSessions'))
+                            : all.map(id => h(
+                                'button',
+                                {
+                                  key: id,
+                                  type: 'button',
+                                  className: 'dsh-muc-dir-session',
+                                  onClick: () => {
+                                    store.set({ directoryOpen: false })
+                                    try {
+                                      services.uiWorkspace?.openSession?.(id)
+                                    } catch {}
+                                  },
+                                },
+                                h('span', { className: 'dsh-muc-dir-session-title' }, sessionTitleOf(id)),
+                                h('span', { className: 'dsh-muc-dir-session-tag' },
+                                  snap.sessions[id]?.creatorId === user.id ? t('role.creator') : t('dir.showJoined')),
+                              )),
+                        )
+                      : null,
+                  )
+                }),
+          ),
+          h('p', { className: 'dsh-muc-hint' }, t('dir.hint')),
         ),
       )
     }
@@ -1090,10 +1597,24 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'sessions', 'uiWorkspace'],
       apply(ctx) {
+        services = { sessions: ctx.sessions, uiWorkspace: ctx.uiWorkspace }
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'multiuser-collab: dictionaries')
         ctx.effect(() => installStyles(CSS), 'multiuser-collab: styles')
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'multiuser-collab-directory',
+          order: 4,
+          locale: NS,
+        }, MemberDirectory))
+
+        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'multiuser-collab-directory',
+          order: 0,
+          locale: NS,
+        }, SidebarMembersButton))
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
           id: 'multiuser-collab-identity',
@@ -1143,13 +1664,12 @@ window.__ModuleLoader__.load({
         }, MessageAuthor))
 
         ctx.effect(() => {
-          if (readIdentity() === null) {
-            publish({ status: 'anonymous' })
-          } else {
-            void refresh()
-          }
+          void refresh()
           return startPolling()
         }, 'multiuser-collab: polling')
+
+        ctx.effect(() => store.subscribe(() => applySessionFilter()), 'multiuser-collab: filter state')
+        ctx.effect(() => watchSessionFilter(), 'multiuser-collab: filter watch')
       },
     }
   },

@@ -6,6 +6,11 @@
  * changed rows, so a crash can never leave a half-written document behind.
  * The database is created with WAL and a 0600 file mode.
  *
+ * Account sessions live in `logins`: only the SHA-256 of the browser cookie is
+ * stored, so a copied database does not hand out working credentials. Invite
+ * codes are single-use rows; a code is stored in clear because the Host must
+ * echo it back to the inviter, and its blast radius is one account.
+ *
  * @module @local/dsh-multiuser-collab/store
  */
 
@@ -26,9 +31,20 @@ CREATE TABLE IF NOT EXISTS users (
   color TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS tokens (
-  token TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS logins (
+  secret_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invites (
+  code TEXT PRIMARY KEY,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_by TEXT,
+  used_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS sessions (
   session_id TEXT PRIMARY KEY,
@@ -48,6 +64,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS participants_user ON participants (user_id);
 CREATE INDEX IF NOT EXISTS messages_user ON messages (user_id);
+CREATE INDEX IF NOT EXISTS logins_user ON logins (user_id);
 `
 
 /**
@@ -61,6 +78,9 @@ export function openStore(file) {
   db.exec('PRAGMA synchronous = NORMAL')
   db.exec('PRAGMA busy_timeout = 3000')
   db.exec(SCHEMA)
+  // v3 kept one opaque device token per browser; v4 replaces them with
+  // cookie-backed login sessions and never reads the old table again.
+  db.exec('DROP TABLE IF EXISTS tokens')
   const columns = db.prepare('PRAGMA table_info(users)').all().map(column => column.name)
   if (columns.includes('name')) {
     // v1 kept a separate display name; v2 uses the unique username for display.
@@ -103,10 +123,22 @@ export function openStore(file) {
         color = excluded.color, created_at = excluded.created_at`),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     listUserIds: db.prepare('SELECT id FROM users'),
-    listTokens: db.prepare('SELECT token, user_id FROM tokens'),
-    upsertToken: db.prepare('INSERT INTO tokens (token, user_id) VALUES (?, ?) ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id'),
-    deleteToken: db.prepare('DELETE FROM tokens WHERE token = ?'),
-    listTokensKeys: db.prepare('SELECT token FROM tokens'),
+    listLogins: db.prepare('SELECT secret_hash, user_id, created_at, last_seen_at, expires_at FROM logins'),
+    upsertLogin: db.prepare(`INSERT INTO logins (secret_hash, user_id, created_at, last_seen_at, expires_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(secret_hash) DO UPDATE SET user_id = excluded.user_id,
+        created_at = excluded.created_at, last_seen_at = excluded.last_seen_at,
+        expires_at = excluded.expires_at`),
+    deleteLogin: db.prepare('DELETE FROM logins WHERE secret_hash = ?'),
+    listLoginKeys: db.prepare('SELECT secret_hash FROM logins'),
+    listInvites: db.prepare('SELECT code, created_by, created_at, expires_at, used_by, used_at FROM invites'),
+    upsertInvite: db.prepare(`INSERT INTO invites (code, created_by, created_at, expires_at, used_by, used_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(code) DO UPDATE SET created_by = excluded.created_by,
+        created_at = excluded.created_at, expires_at = excluded.expires_at,
+        used_by = excluded.used_by, used_at = excluded.used_at`),
+    deleteInvite: db.prepare('DELETE FROM invites WHERE code = ?'),
+    listInviteKeys: db.prepare('SELECT code FROM invites'),
     listSessions: db.prepare('SELECT session_id, creator_id, updated_at FROM sessions'),
     upsertSession: db.prepare(`INSERT INTO sessions (session_id, creator_id, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(session_id) DO UPDATE SET creator_id = excluded.creator_id, updated_at = excluded.updated_at`),
@@ -138,9 +170,25 @@ export function openStore(file) {
         createdAt: row.created_at,
       }
     }
-    const tokens = {}
-    for (const row of statements.listTokens.all()) {
-      if (users[row.user_id] !== undefined) tokens[row.token] = row.user_id
+    const logins = {}
+    for (const row of statements.listLogins.all()) {
+      if (users[row.user_id] === undefined) continue
+      logins[row.secret_hash] = {
+        userId: row.user_id,
+        createdAt: row.created_at,
+        lastSeenAt: row.last_seen_at,
+        expiresAt: row.expires_at,
+      }
+    }
+    const invites = {}
+    for (const row of statements.listInvites.all()) {
+      invites[row.code] = {
+        createdBy: row.created_by,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        usedBy: row.used_by ?? null,
+        usedAt: row.used_at ?? null,
+      }
     }
     const sessions = {}
     for (const row of statements.listSessions.all()) {
@@ -161,7 +209,7 @@ export function openStore(file) {
       const table = messages[row.session_id] ?? (messages[row.session_id] = {})
       table[row.rpc_id] = row.user_id
     }
-    return { users, tokens, sessions, messages }
+    return { users, logins, invites, sessions, messages }
   }
 
   /**
@@ -181,12 +229,22 @@ export function openStore(file) {
       }
       for (const id of userIds) statements.deleteUser.run(id)
 
-      const tokenKeys = new Set(statements.listTokensKeys.all().map(row => row.token))
-      for (const [token, userId] of Object.entries(state.tokens)) {
-        statements.upsertToken.run(token, userId)
-        tokenKeys.delete(token)
+      const loginKeys = new Set(statements.listLoginKeys.all().map(row => row.secret_hash))
+      for (const [hash, login] of Object.entries(state.logins)) {
+        statements.upsertLogin.run(hash, login.userId, login.createdAt, login.lastSeenAt, login.expiresAt)
+        loginKeys.delete(hash)
       }
-      for (const token of tokenKeys) statements.deleteToken.run(token)
+      for (const hash of loginKeys) statements.deleteLogin.run(hash)
+
+      const inviteKeys = new Set(statements.listInviteKeys.all().map(row => row.code))
+      for (const [code, invite] of Object.entries(state.invites)) {
+        statements.upsertInvite.run(
+          code, invite.createdBy, invite.createdAt, invite.expiresAt,
+          invite.usedBy ?? null, invite.usedAt ?? null,
+        )
+        inviteKeys.delete(code)
+      }
+      for (const code of inviteKeys) statements.deleteInvite.run(code)
 
       const sessionIds = new Set(statements.listSessionIds.all().map(row => row.session_id))
       for (const [id, record] of Object.entries(state.sessions)) {
@@ -239,7 +297,7 @@ export function openStore(file) {
   }
 
   /**
-   * Remove every account, token, and attribution row.
+   * Remove every account, login, invite, and attribution row.
    *
    * Used once when an older database still holds credential-less browser
    * identities: this build has no legacy compatibility and starts clean.
@@ -247,7 +305,7 @@ export function openStore(file) {
   const wipe = () => {
     db.exec('BEGIN IMMEDIATE')
     try {
-      for (const table of ['messages', 'participants', 'sessions', 'tokens', 'users']) {
+      for (const table of ['messages', 'participants', 'sessions', 'invites', 'logins', 'users']) {
         db.exec(`DELETE FROM ${table}`)
       }
       db.exec('COMMIT')
